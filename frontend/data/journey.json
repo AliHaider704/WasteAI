@@ -1,56 +1,26 @@
 {
  "_path": "frontend/data/journey.json",
  "entries": [
-  {
-   "id": "collected",
-   "groups": [
-    "plastics",
-    "paper",
-    "glass",
-    "metals"
-   ],
-   "en": "A hauler or local authority collects it",
-   "ar": "تجمعه جهة جمع خاصة أو حكومية",
-   "source": {
-    "kind": "external",
-    "title": "US EPA, The U.S. Recycling System",
-    "url": "https://epa.gov/americarecycles/us-recycling-system",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "sorted",
-   "groups": [
-    "plastics",
-    "paper",
-    "glass",
-    "metals"
-   ],
-   "en": "It is sorted and cleaned of contaminants",
-   "ar": "يُفرز وتُزال منه الشوائب",
-   "source": {
-    "kind": "external",
-    "title": "US EPA, The U.S. Recycling System",
-    "url": "https://epa.gov/americarecycles/us-recycling-system",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "remade",
-   "groups": [
-    "plastics",
-    "paper",
-    "glass",
-    "metals"
-   ],
-   "en": "It is made into new products",
-   "ar": "يُصنَّع منه منتج جديد",
-   "source": {
-    "kind": "external",
-    "title": "US EPA, The U.S. Recycling System",
-    "url": "https://epa.gov/americarecycles/us-recycling-system",
-    "accessed": "2026-10-09"
-   }
-  }
+  {"id": "collected", "groups": ["plastics", "paper", "glass", "metals"], "en": "A hauler or local authority collects it", "ar": "تجمعه جهة جمع خاصة أو حكومية", "source": {"kind": "external", "title": "US EPA, The U.S. Recycling System", "url": "https://epa.gov/americarecycles/us-recycling-system", "accessed": "2026-10-09"}},
+  {"id": "sorted", "groups": ["plastics", "paper", "glass", "metals"], "en": "It is sorted and cleaned of contaminants", "ar": "يُفرز وتُزال منه الشوائب", "source": {"kind": "external", "title": "US EPA, The U.S. Recycling System", "url": "https://epa.gov/americarecycles/us-recycling-system", "accessed": "2026-10-09"}},
+  {"id": "remade", "groups": ["plastics", "paper", "glass", "metals"], "en": "It is made into new products", "ar": "يُصنَّع منه منتج جديد", "source": {"kind": "external", "title": "US EPA, The U.S. Recycling System", "url": "https://epa.gov/americarecycles/us-recycling-system", "accessed": "2026-10-09"}},
+  {"id": "or_1", "groups": ["organic"], "en": "Collected separately from plastic and metal", "ar": "يُجمع مفصولًا عن البلاستيك والمعادن", "source": {"kind": "external", "title": "US EPA Composting", "url": "https://www.epa.gov/recycle/composting-home", "accessed": "2026-12-07"}},
+  {"id": "or_2", "groups": ["organic"], "en": "Broken down naturally by microbes in composting or digestion plants", "ar": "يتحلل طبيعيًا بفعل الكائنات الدقيقة في محطات التسميد أو الهضم الحيوي", "source": {"kind": "external", "title": "US EPA Composting", "url": "https://www.epa.gov/recycle/composting-home", "accessed": "2026-12-07"}},
+  {"id": "or_3", "groups": ["organic"], "en": "Turned into nutrient-rich compost or biogas energy", "ar": "يتحوّل إلى سماد عضوي يغذي التربة أو غاز حيوي للطاقة", "source": {"kind": "external", "title": "US EPA Composting", "url": "https://www.epa.gov/recycle/composting-home", "accessed": "2026-12-07"}},
+  {"id": "ew_1", "groups": ["e-waste"], "en": "Received at a specialized collection center", "ar": "يُسلَّم إلى مركز تجميع متخصص", "source": {"kind": "external", "title": "WHO Electronic Waste", "url": "https://www.who.int/news-room/fact-sheets/detail/electronic-waste-(e-waste)", "accessed": "2026-12-07"}},
+  {"id": "ew_2", "groups": ["e-waste"], "en": "Dismantled safely with hazardous cells isolated", "ar": "يُفكَّك بأمان مع عزل البطاريات والمكونات الخطرة", "source": {"kind": "external", "title": "WHO Electronic Waste", "url": "https://www.who.int/news-room/fact-sheets/detail/electronic-waste-(e-waste)", "accessed": "2026-12-07"}},
+  {"id": "ew_3", "groups": ["e-waste"], "en": "Recovered into copper, aluminum, and reusable minerals", "ar": "تُستخلص منه المعادن النفيسة والنحاس لإعادة التصنيع", "source": {"kind": "external", "title": "WHO Electronic Waste", "url": "https://www.who.int/news-room/fact-sheets/detail/electronic-waste-(e-waste)", "accessed": "2026-12-07"}},
+  {"id": "tx_1", "ids": ["textile"], "en": "Collected dry at a textile bank or reuse point", "ar": "يُجمع جافًا في نقاط إعادة الاستخدام أو بنوك الملابس", "source": {"kind": "external", "title": "UNEP Textiles", "url": "https://www.unep.org/topics/chemicals-and-pollution-action/pollution-and-waste/textiles", "accessed": "2026-12-07"}},
+  {"id": "tx_2", "ids": ["textile"], "en": "Sorted between wearable items and worn-out fabric", "ar": "يُفرز بين القطع الصالحة للّبس والأقمشة التالفة", "source": {"kind": "external", "title": "UNEP Textiles", "url": "https://www.unep.org/topics/chemicals-and-pollution-action/pollution-and-waste/textiles", "accessed": "2026-12-07"}},
+  {"id": "tx_3", "ids": ["textile"], "en": "Resold, donated, or shredded into insulation and industrial fibers", "ar": "يُعاد استخدامه أو يُفرم لألياف عازلة ومنتجات صناعية", "source": {"kind": "external", "title": "UNEP Textiles", "url": "https://www.unep.org/topics/chemicals-and-pollution-action/pollution-and-waste/textiles", "accessed": "2026-12-07"}},
+  {"id": "wc_1", "ids": ["wood", "construction"], "en": "Hauled in bulky or construction-waste collection", "ar": "يُنقل عبر جمع المخلفات الضخمة ومواد البناء", "source": {"kind": "external", "title": "US EPA C&D Materials", "url": "https://www.epa.gov/smm/sustainable-management-construction-and-demolition-materials", "accessed": "2026-12-07"}},
+  {"id": "wc_2", "ids": ["wood", "construction"], "en": "Screened to separate clean wood and stone from paint or metal", "ar": "يُفرز لعزل الخشب النظيف والحصى عن الطلاء والمعادن", "source": {"kind": "external", "title": "US EPA C&D Materials", "url": "https://www.epa.gov/smm/sustainable-management-construction-and-demolition-materials", "accessed": "2026-12-07"}},
+  {"id": "wc_3", "ids": ["wood", "construction"], "en": "Crushed for road-base aggregate or chipped into mulch", "ar": "يُكسَّر لركام طرق وبناء أو يُفرم كنشارة خشبية", "source": {"kind": "external", "title": "US EPA C&D Materials", "url": "https://www.epa.gov/smm/sustainable-management-construction-and-demolition-materials", "accessed": "2026-12-07"}},
+  {"id": "hm_1", "ids": ["hazardous_chemical", "medical"], "en": "Transported in sealed containers from special drop-off points", "ar": "يُنقل في حاويات محكمة من نقاط التسليم الخاصة", "source": {"kind": "external", "title": "WHO Health-care & Hazardous Waste", "url": "https://www.who.int/news-room/fact-sheets/detail/health-care-waste", "accessed": "2026-12-07"}},
+  {"id": "hm_2", "ids": ["hazardous_chemical", "medical"], "en": "Treated chemically or sterilized under controlled high heat", "ar": "يُعالج كيميائيًا أو يُعقَّم حراريًا في منشآت مرخّصة", "source": {"kind": "external", "title": "WHO Health-care & Hazardous Waste", "url": "https://www.who.int/news-room/fact-sheets/detail/health-care-waste", "accessed": "2026-12-07"}},
+  {"id": "hm_3", "ids": ["hazardous_chemical", "medical"], "en": "Safely stabilized away from soil and drinking water", "ar": "يُثبَّت بأمان تام بعيدًا عن التربة ومصادر المياه", "source": {"kind": "external", "title": "WHO Health-care & Hazardous Waste", "url": "https://www.who.int/news-room/fact-sheets/detail/health-care-waste", "accessed": "2026-12-07"}},
+  {"id": "gr_1", "ids": ["general_residual"], "en": "Collected by municipal crews in compacted trucks", "ar": "تجمعه مركبات البلدية وتضغطه لتقليل الحجم", "source": {"kind": "external", "title": "US EPA Landfills", "url": "https://www.epa.gov/landfills", "accessed": "2026-12-07"}},
+  {"id": "gr_2", "ids": ["general_residual"], "en": "Transferred to an engineered facility", "ar": "يُنقل إلى منشأة معالجة أو مطمر هندسي مبطّن", "source": {"kind": "external", "title": "US EPA Landfills", "url": "https://www.epa.gov/landfills", "accessed": "2026-12-07"}},
+  {"id": "gr_3", "ids": ["general_residual"], "en": "Contained safely in lined cells or converted to energy where available", "ar": "يُطمر مع عزل التربة وجمع الغازات أو يُسترد منه طاقة حيثما توفّر", "source": {"kind": "external", "title": "US EPA Landfills", "url": "https://www.epa.gov/landfills", "accessed": "2026-12-07"}}
  ]
 }

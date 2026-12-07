@@ -13,7 +13,7 @@
       "module": "journey",
       "trigger": "result",
       "needs": [],
-      "playful": true
+      "playful": false
     },
     "quiz": {
       "enabled": true,
@@ -216,7 +216,7 @@
       "module": "time-machine",
       "trigger": "result",
       "needs": [],
-      "playful": true
+      "playful": false
     },
     "evidence": {
       "enabled": true,

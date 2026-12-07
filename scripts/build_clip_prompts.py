@@ -134,12 +134,12 @@ PROMPTS = {
         "this is a photo of assorted metal hardware scrap",
     ],
     "organic_food": [
-        "this is a photo of food scraps and vegetable peels",
-        "this is a photo of banana peels and fruit waste",
-        "this is a photo of leftover cooked food waste",
-        "this is a photo of coffee grounds and eggshells",
-        "this is a photo of rotten fruits and kitchen compost",
-        "this is a photo of bread scraps and vegetable trimmings",
+        "this is a photo of a loaf of bread or sliced bread",
+        "this is a photo of fresh bakery bread pastries and cooked meals",
+        "this is a photo of leftover food dishes rice meat and vegetables",
+        "this is a photo of banana peels apple cores and fruit waste",
+        "this is a photo of food scraps vegetable trimmings and kitchen compost",
+        "this is a photo of coffee grounds eggshells and stale baked goods",
     ],
     "organic_garden": [
         "this is a photo of dry fallen tree leaves and garden waste",

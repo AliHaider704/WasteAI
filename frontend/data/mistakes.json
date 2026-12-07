@@ -1,105 +1,27 @@
 {
  "_path": "frontend/data/mistakes.json",
  "entries": [
-  {
-   "id": "pl1",
-   "group": "plastics",
-   "en": "Putting PVC or PS in the bin without checking local rules",
-   "ar": "وضع <bdi dir=\"ltr\">PVC</bdi> أو <bdi dir=\"ltr\">PS</bdi> في الحاوية دون معرفة القواعد المحلية",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"
-   }
-  },
-  {
-   "id": "pl2",
-   "group": "plastics",
-   "en": "Mixing film plastic with bottles",
-   "ar": "خلط الأكياس البلاستيكية الرقيقة مع الزجاجات",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"
-   }
-  },
-  {
-   "id": "pa1",
-   "group": "paper",
-   "en": "Adding greasy paper",
-   "ar": "إضافة ورق دهني",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"
-   }
-  },
-  {
-   "id": "pa2",
-   "group": "paper",
-   "en": "Leaving boxes unflattened",
-   "ar": "ترك الصناديق دون تسطيح",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"
-   }
-  },
-  {
-   "id": "gl1",
-   "group": "glass",
-   "en": "Adding ceramics, mirrors or bulbs",
-   "ar": "إضافة الخزف أو المرايا أو المصابيح",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"
-   }
-  },
-  {
-   "id": "me1",
-   "group": "metals",
-   "en": "Leaving food in cans",
-   "ar": "ترك بقايا الطعام في العلب",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Metals row"
-   }
-  },
-  {
-   "id": "or1",
-   "group": "organic",
-   "en": "Adding plastic with food scraps",
-   "ar": "إضافة البلاستيك مع بقايا الطعام",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"
-   }
-  },
-  {
-   "id": "or2",
-   "group": "organic",
-   "en": "Pouring cooked oil into the organic bin",
-   "ar": "سكب الزيت المطبوخ في حاوية العضويات",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"
-   }
-  },
-  {
-   "id": "ew1",
-   "group": "e-waste",
-   "en": "Throwing batteries in general trash",
-   "ar": "رمي البطاريات في النفايات العامة",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"
-   }
-  },
-  {
-   "id": "ew2",
-   "group": "e-waste",
-   "en": "Leaving battery terminals uncovered",
-   "ar": "ترك أطراف البطارية مكشوفة",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"
-   }
-  }
+  {"id": "pl1", "group": "plastics", "en": "Putting PVC or PS in the bin without checking local rules", "ar": "وضع <bdi dir=\"ltr\">PVC</bdi> أو <bdi dir=\"ltr\">PS</bdi> في الحاوية دون معرفة القواعد المحلية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"}},
+  {"id": "pl2", "group": "plastics", "en": "Mixing film plastic with bottles", "ar": "خلط الأكياس البلاستيكية الرقيقة مع الزجاجات", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"}},
+  {"id": "pa1", "group": "paper", "en": "Adding greasy paper", "ar": "إضافة ورق دهني", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"}},
+  {"id": "pa2", "group": "paper", "en": "Leaving boxes unflattened", "ar": "ترك الصناديق دون تسطيح", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"}},
+  {"id": "gl1", "group": "glass", "en": "Adding ceramics, mirrors or bulbs", "ar": "إضافة الخزف أو المرايا أو المصابيح", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"}},
+  {"id": "me1", "group": "metals", "en": "Leaving food in cans", "ar": "ترك بقايا الطعام في العلب", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Metals row"}},
+  {"id": "or1", "group": "organic", "en": "Adding plastic with food scraps", "ar": "إضافة البلاستيك مع بقايا الطعام", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"}},
+  {"id": "or2", "group": "organic", "en": "Pouring cooked oil into the organic bin", "ar": "سكب الزيت المطبوخ في حاوية العضويات", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"}},
+  {"id": "ew1", "group": "e-waste", "en": "Throwing batteries in general trash", "ar": "رمي البطاريات في النفايات العامة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"}},
+  {"id": "ew2", "group": "e-waste", "en": "Leaving battery terminals uncovered", "ar": "ترك أطراف البطارية مكشوفة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"}},
+  {"id": "tx1", "ids": ["textile"], "en": "Dropping wet or moldy clothes into a donation bin", "ar": "وضع ملابس مبللة أو متعفنة في حاويات التبرع", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Textile row"}},
+  {"id": "tx2", "ids": ["textile"], "en": "Throwing wearable clothes into general household trash", "ar": "رمي الملابس الصالحة للاستخدام في النفايات العامة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Textile row"}},
+  {"id": "wd1", "ids": ["wood"], "en": "Mixing chemically treated or painted wood with garden compost", "ar": "خلط الخشب المطلي أو المعالج كيميائيًا مع سماد الحدائق", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Wood row"}},
+  {"id": "wd2", "ids": ["wood"], "en": "Leaving loose boards with exposed screws in street bins", "ar": "ترك ألواح خشبية بمسامير مكشوفة داخل الحاويات العادية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Wood row"}},
+  {"id": "cn1", "ids": ["construction"], "en": "Putting broken ceramic tiles or porcelain into the glass bin", "ar": "رمي بلاط السيراميك أو الخزف المكسور في حاوية الزجاج", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Construction row"}},
+  {"id": "cn2", "ids": ["construction"], "en": "Dumping cement dust or rubble into household bags", "ar": "تفريغ بقايا الإسمنت والأنقاض في أكياس القمامة المنزلية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Construction row"}},
+  {"id": "gr1", "ids": ["general_residual"], "en": "Throwing batteries or chemicals inside mixed trash bags", "ar": "إخفاء البطاريات أو المواد الكيميائية داخل أكياس النفايات المختلطة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, General residual row"}},
+  {"id": "gr2", "ids": ["general_residual"], "en": "Discarding clean bottles or cardboard with wet garbage", "ar": "خلط القناني والكرتون النظيف مع النفايات الرطبة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, General residual row"}},
+  {"id": "hc1", "ids": ["hazardous_chemical"], "en": "Pouring leftover paint, oil, or solvents down household drains", "ar": "سكب بقايا الطلاء أو الزيوت أو المذيبات في المغاسل والمجاري", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Hazardous chemical row"}},
+  {"id": "hc2", "ids": ["hazardous_chemical"], "en": "Puncturing or burning pressurized aerosol spray cans", "ar": "ثقب علب الرش المضغوطة أو حرقها مع المخلفات", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Hazardous chemical row"}},
+  {"id": "md1", "ids": ["medical"], "en": "Throwing loose syringes in regular bags or recycling bins", "ar": "رمي الإبر الطبية مكشوفة في الأكياس العادية أو حاويات التدوير", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Medical row"}},
+  {"id": "md2", "ids": ["medical"], "en": "Flushing unused antibiotics or pills down the toilet", "ar": "التخلص من الأدوية والمضادات الحيوية عبر المرحاض", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Medical row"}}
  ]
 }

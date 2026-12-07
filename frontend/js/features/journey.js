@@ -6,8 +6,8 @@ export const styles = "lifecycle";
 
 export default function init(ctx) {
   mount(ctx, "journey", (cat, entries) => {
-    const stages = entries.filter((e) => (e.groups || []).includes(cat.group));
-    if (!stages.length || cat.hazard) return null;
+    const stages = entries.filter((e) => (e.ids ? e.ids.includes(cat.id) : (e.groups || []).includes(cat.group)));
+    if (!stages.length) return null;
     const wrap = document.createElement("div");
     const list = document.createElement("ol");
     list.className = "f-list f-list--plain";

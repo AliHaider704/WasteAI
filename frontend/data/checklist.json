@@ -1,215 +1,32 @@
 {
  "_path": "frontend/data/checklist.json",
  "entries": [
-  {
-   "id": "pl1",
-   "group": "plastics",
-   "en": "I emptied and rinsed it",
-   "ar": "تأكدت أنه فارغ وشطفته",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"
-   },
-   "why": {
-    "ar": "الباقي من السوائل والطعام يلوّث الدفعة كلها وقد تُرفض",
-    "en": "Leftover liquid and food contaminate the whole batch and can get it rejected"
-   }
-  },
-  {
-   "id": "pl2",
-   "group": "plastics",
-   "en": "I put the cap back if my collector asks for it",
-   "ar": "أعدت الغطاء إلى مكانه إن طلبت جهة الجمع ذلك",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"
-   },
-   "why": {
-    "ar": "الأغطية الصغيرة المنفصلة تسقط من آلات الفرز ولا تُعاد تدويرها",
-    "en": "Loose small caps fall through sorting machines and are not recycled"
-   }
-  },
-  {
-   "id": "pl3",
-   "group": "plastics",
-   "en": "I separated thin plastic bags from the bottles",
-   "ar": "فصلت الأكياس البلاستيكية الرقيقة عن العبوات",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"
-   },
-   "why": {
-    "ar": "تلتف الأكياس حول آلات الفرز وتعطّلها",
-    "en": "Thin bags wrap around sorting machines and jam them"
-   }
-  },
-  {
-   "id": "pa1",
-   "group": "paper",
-   "en": "The paper is dry and clean",
-   "ar": "الورق جاف ونظيف",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"
-   },
-   "why": {
-    "ar": "الورق المبلل أو الملوّث بالطعام لا يُعاد تصنيعه",
-    "en": "Wet or food-stained paper cannot be recycled"
-   }
-  },
-  {
-   "id": "pa2",
-   "group": "paper",
-   "en": "I flattened the cardboard boxes",
-   "ar": "سطّحت الصناديق الكرتونية",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"
-   },
-   "why": {
-    "ar": "تأخذ مساحة أقل في الحاوية وتُنقل بكفاءة أكبر",
-    "en": "Flat boxes take less room in the bin and are easier to transport"
-   }
-  },
-  {
-   "id": "gl1",
-   "group": "glass",
-   "en": "I rinsed the glass container",
-   "ar": "شطفت العبوة الزجاجية",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"
-   },
-   "why": {
-    "ar": "بقايا المحتوى تسبب روائح وتلوّث الدفعة",
-    "en": "Leftover contents cause smells and contaminate the batch"
-   }
-  },
-  {
-   "id": "gl2",
-   "group": "glass",
-   "en": "I checked there is no ceramic, mirror or light bulb glass",
-   "ar": "تأكدت أنه لا يحتوي خزفًا أو مرايا أو مصابيح",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"
-   },
-   "why": {
-    "ar": "تنصهر هذه المواد بحرارة مختلفة عن زجاج العبوات وتفسد الدفعة",
-    "en": "These melt at a different temperature from container glass and spoil the batch"
-   }
-  },
-  {
-   "id": "gl3",
-   "group": "glass",
-   "en": "I wrapped any broken glass carefully",
-   "ar": "لففت الزجاج المكسور بحذر",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"
-   },
-   "why": {
-    "ar": "لحماية عمال الجمع من الجروح",
-    "en": "To protect collection workers from cuts"
-   }
-  },
-  {
-   "id": "me1",
-   "group": "metals",
-   "en": "I rinsed the cans",
-   "ar": "شطفت العلب",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Metals row"
-   },
-   "why": {
-    "ar": "بقايا الطعام تلوّث المعدن وتجذب الحشرات",
-    "en": "Food residue contaminates the metal and attracts pests"
-   }
-  },
-  {
-   "id": "me2",
-   "group": "metals",
-   "en": "I took large scrap metal to a scrap collector",
-   "ar": "سلّمت الخردة المعدنية الكبيرة إلى جامعيها",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Metals row"
-   },
-   "why": {
-    "ar": "الحجم الكبير لا يناسب الحاوية المنزلية",
-    "en": "Large pieces do not fit a household bin"
-   }
-  },
-  {
-   "id": "or1",
-   "group": "organic",
-   "en": "I kept plastic and bags out of it",
-   "ar": "أبعدت البلاستيك والأكياس عنها",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"
-   },
-   "why": {
-    "ar": "البلاستيك لا يتحلل مع السماد ويبقى ملوّثًا له",
-    "en": "Plastic does not break down in compost and stays as contamination"
-   }
-  },
-  {
-   "id": "or2",
-   "group": "organic",
-   "en": "I did not add used cooking oil",
-   "ar": "لم أضف زيت الطهي المستعمل",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"
-   },
-   "why": {
-    "ar": "الزيت يبطئ التحلل ويجذب الآفات",
-    "en": "Oil slows breakdown and attracts pests"
-   }
-  },
-  {
-   "id": "ew1",
-   "group": "e-waste",
-   "en": "I will not put it in the general waste",
-   "ar": "لن أرميه في النفايات العامة",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"
-   },
-   "why": {
-    "ar": "البطاريات والأجهزة قد تشتعل أو تسرّب مواد ضارة أثناء الجمع والدفن",
-    "en": "Batteries and devices can ignite or leak harmful substances during collection and landfill"
-   }
-  },
-  {
-   "id": "ew2",
-   "group": "e-waste",
-   "en": "I will take it to a collection point",
-   "ar": "سأسلّمه إلى نقطة تجميع",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"
-   },
-   "why": {
-    "ar": "تُفكَّك فيها الأجهزة بأمان وتُستعاد موادها",
-    "en": "Devices are dismantled safely there and their materials recovered"
-   }
-  },
-  {
-   "id": "ew3",
-   "group": "e-waste",
-   "en": "I taped over the battery terminals",
-   "ar": "ألصقت شريطًا على أطراف البطارية",
-   "source": {
-    "kind": "internal",
-    "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"
-   },
-   "why": {
-    "ar": "يمنع تلامس الأطراف وحدوث شرارة أو حرارة",
-    "en": "It stops the terminals touching and causing a spark or heat"
-   }
-  }
+  {"id": "pl1", "group": "plastics", "en": "I emptied and rinsed it", "ar": "تأكدت أنه فارغ وشطفته", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"}, "why": {"ar": "الباقي من السوائل والطعام يلوّث الدفعة كلها وقد تُرفض", "en": "Leftover liquid and food contaminate the whole batch and can get it rejected"}},
+  {"id": "pl2", "group": "plastics", "en": "I put the cap back if my collector asks for it", "ar": "أعدت الغطاء إلى مكانه إن طلبت جهة الجمع ذلك", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"}, "why": {"ar": "الأغطية الصغيرة المنفصلة تسقط من آلات الفرز ولا تُعاد تدويرها", "en": "Loose small caps fall through sorting machines and are not recycled"}},
+  {"id": "pl3", "group": "plastics", "en": "I separated thin plastic bags from the bottles", "ar": "فصلت الأكياس البلاستيكية الرقيقة عن العبوات", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Plastics row"}, "why": {"ar": "تلتف الأكياس حول آلات الفرز وتعطّلها", "en": "Thin bags wrap around sorting machines and jam them"}},
+  {"id": "pa1", "group": "paper", "en": "The paper is dry and clean", "ar": "الورق جاف ونظيف", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"}, "why": {"ar": "الورق المبلل أو الملوّث بالطعام لا يُعاد تصنيعه", "en": "Wet or food-stained paper cannot be recycled"}},
+  {"id": "pa2", "group": "paper", "en": "I flattened the cardboard boxes", "ar": "سطّحت الصناديق الكرتونية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Paper row"}, "why": {"ar": "تأخذ مساحة أقل في الحاوية وتُنقل بكفاءة أكبر", "en": "Flat boxes take less room in the bin and are easier to transport"}},
+  {"id": "gl1", "group": "glass", "en": "I rinsed the glass container", "ar": "شطفت العبوة الزجاجية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"}, "why": {"ar": "بقايا المحتوى تسبب روائح وتلوّث الدفعة", "en": "Leftover contents cause smells and contaminate the batch"}},
+  {"id": "gl2", "group": "glass", "en": "I checked there is no ceramic, mirror or light bulb glass", "ar": "تأكدت أنه لا يحتوي خزفًا أو مرايا أو مصابيح", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"}, "why": {"ar": "تنصهر هذه المواد بحرارة مختلفة عن زجاج العبوات وتفسد الدفعة", "en": "These melt at a different temperature from container glass and spoil the batch"}},
+  {"id": "gl3", "group": "glass", "en": "I wrapped any broken glass carefully", "ar": "لففت الزجاج المكسور بحذر", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Glass row"}, "why": {"ar": "لحماية عمال الجمع من الجروح", "en": "To protect collection workers from cuts"}},
+  {"id": "me1", "group": "metals", "en": "I rinsed the cans", "ar": "شطفت العلب", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Metals row"}, "why": {"ar": "بقايا الطعام تلوّث المعدن وتجذب الحشرات", "en": "Food residue contaminates the metal and attracts pests"}},
+  {"id": "me2", "group": "metals", "en": "I took large scrap metal to a scrap collector", "ar": "سلّمت الخردة المعدنية الكبيرة إلى جامعيها", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Metals row"}, "why": {"ar": "الحجم الكبير لا يناسب الحاوية المنزلية", "en": "Large pieces do not fit a household bin"}},
+  {"id": "or1", "group": "organic", "en": "I kept plastic and bags out of it", "ar": "أبعدت البلاستيك والأكياس عنها", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"}, "why": {"ar": "البلاستيك لا يتحلل مع السماد ويبقى ملوّثًا له", "en": "Plastic does not break down in compost and stays as contamination"}},
+  {"id": "or2", "group": "organic", "en": "I did not add used cooking oil", "ar": "لم أضف زيت الطهي المستعمل", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Organic row"}, "why": {"ar": "الزيت يبطئ التحلل ويجذب الآفات", "en": "Oil slows breakdown and attracts pests"}},
+  {"id": "ew1", "group": "e-waste", "en": "I will not put it in the general waste", "ar": "لن أرميه في النفايات العامة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"}, "why": {"ar": "البطاريات والأجهزة قد تشتعل أو تسرّب مواد ضارة أثناء الجمع والدفن", "en": "Batteries and devices can ignite or leak harmful substances during collection and landfill"}},
+  {"id": "ew2", "group": "e-waste", "en": "I will take it to a collection point", "ar": "سأسلّمه إلى نقطة تجميع", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"}, "why": {"ar": "تُفكَّك فيها الأجهزة بأمان وتُستعاد موادها", "en": "Devices are dismantled safely there and their materials recovered"}},
+  {"id": "ew3", "group": "e-waste", "en": "I taped over the battery terminals", "ar": "ألصقت شريطًا على أطراف البطارية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, E-waste row"}, "why": {"ar": "يمنع تلامس الأطراف وحدوث شرارة أو حرارة", "en": "It stops the terminals touching and causing a spark or heat"}},
+  {"id": "tx1", "ids": ["textile"], "en": "The clothes or shoes are clean and dry", "ar": "الملابس أو الأحذية نظيفة وجافة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Textile row"}, "why": {"ar": "البلل يسبب العفن ويفسد الأقمشة القابلة لإعادة الاستخدام أو التدوير", "en": "Dampness causes mold and spoils reusable or recyclable fabric"}},
+  {"id": "tx2", "ids": ["textile"], "en": "I paired shoes together and placed textiles in a tied bag", "ar": "ربطت زوجي الأحذية معًا ووضعت المنسوجات في كيس مغلق", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Textile row"}, "why": {"ar": "يمنع تبعثرها وتلفها أثناء الجمع والفرز", "en": "This keeps pairs together and prevents damage during collection"}},
+  {"id": "wd1", "ids": ["wood"], "en": "I checked whether the wood is untreated or painted", "ar": "تحققت مما إذا كان الخشب غير معالج أو مطليًا", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Wood row"}, "why": {"ar": "الخشب غير المعالج يصلح للفرم والسماد، بينما المطلي يحتاج معالجة خاصة", "en": "Untreated wood can be chipped for mulch, while painted wood needs separate handling"}},
+  {"id": "wd2", "ids": ["wood"], "en": "I avoided mixing protruding nails into soft recycling bins", "ar": "تجنبت وضع القطع ذات المسامير البارزة في الحاويات العادية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Wood row"}, "why": {"ar": "المسامير تعرض عمال الفرز للإصابة وتلف المعدات", "en": "Protruding nails injure sorting workers and damage machinery"}},
+  {"id": "cn1", "ids": ["construction"], "en": "I kept rubble and ceramics out of the glass bin", "ar": "أبعدت الأنقاض والخزف عن حاوية الزجاج", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Construction row"}, "why": {"ar": "حرارة انصهار الخزف والسيراميك تختلف عن الزجاج وتفسد الدفعة كاملة", "en": "Ceramics and porcelain melt differently from container glass and spoil the batch"}},
+  {"id": "cn2", "ids": ["construction"], "en": "I placed heavy debris in a reinforced bag for special pickup", "ar": "جمعت الردم الثقيل في كيس متين لنقله مع مخلفات البناء", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Construction row"}, "why": {"ar": "الوزن الزائد يمزق الأكياس المنزلية ويكسر الحاويات العادية", "en": "Heavy rubble tears household bags and damages standard bins"}},
+  {"id": "gr1", "ids": ["general_residual"], "en": "I checked nothing clean and recyclable is mixed inside", "ar": "تأكدت من عدم خلط مواد نظيفة قابلة للتدوير بالداخل", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, General residual row"}, "why": {"ar": "فصل المواد النظيفة يقلل حجم النفايات المرسلة للمطمر", "en": "Separating clean recyclables reduces landfill waste"}},
+  {"id": "gr2", "ids": ["general_residual"], "en": "I tied the residual bag securely to stop leaks and odors", "ar": "أغلقت كيس النفايات بإحكام لمنع التسرب والروائح", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, General residual row"}, "why": {"ar": "يمنع تلوث بقية الحاويات أو جذب القوارض", "en": "This prevents leaks onto clean bins and keeps pests away"}},
+  {"id": "hc1", "ids": ["hazardous_chemical"], "en": "I kept the chemical in its original sealed container", "ar": "أبقيت المادة الكيميائية في عبوتها الأصلية محكمة الإغلاق", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Hazardous chemical row"}, "why": {"ar": "نقل السوائل أو خلطها قد يسبب تفاعلات خطرة أو حروقًا", "en": "Mixing or transferring chemicals can trigger dangerous reactions or burns"}},
+  {"id": "hc2", "ids": ["hazardous_chemical"], "en": "I kept it away from drains, soil, and general bins", "ar": "أبعدتها عن المجاري والتربة وحاويات النفايات العامة", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Hazardous chemical row"}, "why": {"ar": "تسرّب المذيبات والطلاء يلوّث المياه الجوفية ويعرّض العمال للخطر", "en": "Solvents and paints contaminate groundwater and injure collection crews"}},
+  {"id": "md1", "ids": ["medical"], "en": "I placed any sharps or needles in a rigid puncture-proof container", "ar": "وضعت الإبر أو الأدوات الحادة في علبة صلبة مقاومة للثقب", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Medical row"}, "why": {"ar": "يحمي عمال النظافة من الوخز وانتقال العدوى", "en": "Prevents needle-stick injuries and infection risk for handlers"}},
+  {"id": "md2", "ids": ["medical"], "en": "I checked local pharmacy or health-center take-back points", "ar": "راجعت نقاط استرجاع الأدوية في الصيدليات أو المراكز الصحية", "source": {"kind": "internal", "ref": "PRODUCT-SPECIFICATION.md section 4, Medical row"}, "why": {"ar": "رمي الأدوية في النفايات أو الصرف يلوّث البيئة", "en": "Flushing or binning medicines pollutes soil and waterways"}}
  ]
 }

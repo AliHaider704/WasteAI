@@ -75,6 +75,69 @@
   },
   "organic": {
    "organic_food": 1.0
+  },
+  "baked goods": {
+   "organic_food": 1.0
+  },
+  "loaf": {
+   "organic_food": 1.0
+  },
+  "toast": {
+   "organic_food": 1.0
+  },
+  "pastry": {
+   "organic_food": 1.0
+  },
+  "bakery": {
+   "organic_food": 1.0
+  },
+  "cake": {
+   "organic_food": 1.0
+  },
+  "sandwich": {
+   "organic_food": 1.0
+  },
+  "pizza": {
+   "organic_food": 1.0
+  },
+  "rice": {
+   "organic_food": 1.0
+  },
+  "pasta": {
+   "organic_food": 1.0
+  },
+  "salad": {
+   "organic_food": 1.0
+  },
+  "cheese": {
+   "organic_food": 1.0
+  },
+  "chicken": {
+   "organic_food": 1.0
+  },
+  "fish": {
+   "organic_food": 1.0
+  },
+  "cookie": {
+   "organic_food": 1.0
+  },
+  "biscuit": {
+   "organic_food": 1.0
+  },
+  "donut": {
+   "organic_food": 1.0
+  },
+  "produce": {
+   "organic_food": 1.0
+  },
+  "dish": {
+   "organic_food": 1.0
+  },
+  "cuisine": {
+   "organic_food": 1.0
+  },
+  "snack": {
+   "organic_food": 1.0
   }
  }
 }

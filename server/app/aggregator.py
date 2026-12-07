@@ -182,7 +182,18 @@ def decide(scores: dict[str, dict[str, float]],
         ok = top_score >= need
     elif agreement == "partial":
         need = st.ok_partial_min if (safe_agreement and not pol) else ok_min
-        ok = top_score >= need
+        maj_ok = False
+        if len(scores) >= 3 and safe_agreement and not pol:
+            maj_srcs = [src for src, s in scores.items() if _top_id(s) == top_id]
+            if 2 * len(maj_srcs) > len(scores):
+                ws = weights()
+                maj_w = sum(ws.get(s, 0.0) for s in maj_srcs)
+                if maj_w > 0:
+                    maj_score = sum(
+                        ws.get(s, 0.0) * scores[s].get(top_id, 0.0) for s in maj_srcs
+                    ) / maj_w
+                    maj_ok = maj_score >= OK_MIN and top_score >= 0.45
+        ok = (top_score >= need) or maj_ok
     elif agreement == "single_source":
         ok = top_score >= single_min
     else:

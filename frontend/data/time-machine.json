@@ -1,96 +1,31 @@
 {
  "_path": "frontend/data/time-machine.json",
  "entries": [
-  {
-   "id": "paper",
-   "years_min": 0.08,
-   "years_max": 0.08,
-   "en": "Paper",
-   "ar": "الورق",
-   "source": {
-    "kind": "external",
-    "title": "Milton Keynes Council, Litter breakdown wall display",
-    "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "metal_steel",
-   "years_min": 80,
-   "years_max": 100,
-   "en": "Steel can",
-   "ar": "علبة الصلب",
-   "source": {
-    "kind": "external",
-    "title": "Milton Keynes Council, Litter breakdown wall display",
-    "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "metal_aluminum",
-   "years_min": 200,
-   "years_max": 500,
-   "en": "Aluminium can",
-   "ar": "علبة الألمنيوم",
-   "source": {
-    "kind": "external",
-    "title": "Milton Keynes Council, Litter breakdown wall display",
-    "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "plastic_pet",
-   "years_min": 450,
-   "years_max": 450,
-   "en": "Plastic bottle",
-   "ar": "زجاجة بلاستيكية",
-   "source": {
-    "kind": "external",
-    "title": "Milton Keynes Council, Litter breakdown wall display",
-    "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "glass",
-   "years_min": 1000000,
-   "years_max": 1000000,
-   "en": "Glass bottle",
-   "ar": "زجاجة زجاجية",
-   "source": {
-    "kind": "external",
-    "title": "US Forest Service, Trash Timeline",
-    "url": "https://www.fs.usda.gov/media/255248",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "organic_food",
-   "years_min": 0.17,
-   "years_max": 2,
-   "en": "Apple to banana peel",
-   "ar": "من التفاحة إلى قشرة الموز",
-   "source": {
-    "kind": "external",
-    "title": "Milton Keynes Council, Litter breakdown wall display",
-    "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf",
-    "accessed": "2026-10-09"
-   }
-  },
-  {
-   "id": "textile",
-   "years_min": 0.42,
-   "years_max": 0.42,
-   "en": "Cotton clothes",
-   "ar": "الملابس القطنية",
-   "source": {
-    "kind": "external",
-    "title": "Milton Keynes Council, Litter breakdown wall display",
-    "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf",
-    "accessed": "2026-10-09"
-   }
-  }
+  {"id": "paper", "years_min": 0.08, "years_max": 0.08, "en": "Paper", "ar": "الورق", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown wall display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-10-09"}},
+  {"id": "metal_steel", "years_min": 80, "years_max": 100, "en": "Steel can", "ar": "علبة الصلب", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown wall display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-10-09"}},
+  {"id": "metal_aluminum", "years_min": 200, "years_max": 500, "en": "Aluminium can", "ar": "علبة الألمنيوم", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown wall display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-10-09"}},
+  {"id": "plastic_pet", "years_min": 450, "years_max": 450, "en": "Plastic bottle", "ar": "زجاجة بلاستيكية", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown wall display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-10-09"}},
+  {"id": "glass", "years_min": 1000000, "years_max": 1000000, "en": "Glass bottle", "ar": "زجاجة زجاجية", "source": {"kind": "external", "title": "US Forest Service, Trash Timeline", "url": "https://www.fs.usda.gov/media/255248", "accessed": "2026-10-09"}},
+  {"id": "organic_food", "years_min": 0.17, "years_max": 2, "en": "Apple to banana peel", "ar": "من التفاحة إلى قشرة الموز", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown wall display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-10-09"}},
+  {"id": "textile", "years_min": 0.42, "years_max": 0.42, "en": "Cotton clothes", "ar": "الملابس القطنية", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown wall display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-10-09"}},
+  {"id": "plastic_hdpe", "years_min": 400, "years_max": 500, "en": "HDPE plastic jug", "ar": "عبوة بلاستيك عالية الكثافة", "source": {"kind": "external", "title": "NOAA & Woods Hole Marine Debris Timeline", "url": "https://marinedebris.noaa.gov/", "accessed": "2026-12-07"}},
+  {"id": "plastic_pvc", "years_min": 500, "years_max": 1000, "en": "Rigid PVC plastic", "ar": "بلاستيك <bdi dir=\"ltr\">PVC</bdi> الصلب", "source": {"kind": "external", "title": "US Forest Service, Trash Timeline", "url": "https://www.fs.usda.gov/media/255248", "accessed": "2026-12-07"}},
+  {"id": "plastic_ldpe", "years_min": 20, "years_max": 500, "en": "Plastic bag and film", "ar": "كيس وغلاف بلاستيكي رقيق", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-12-07"}},
+  {"id": "plastic_pp", "years_min": 20, "years_max": 300, "en": "PP food container or cap", "ar": "عبوة طعام أو غطاء <bdi dir=\"ltr\">PP</bdi>", "source": {"kind": "external", "title": "US Forest Service, Trash Timeline", "url": "https://www.fs.usda.gov/media/255248", "accessed": "2026-12-07"}},
+  {"id": "plastic_ps", "years_min": 50, "years_max": 500, "en": "Polystyrene foam", "ar": "رغوة البوليستيرين (الفلين)", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-12-07"}},
+  {"id": "plastic_other", "years_min": 450, "years_max": 1000, "en": "Multi-layer rigid plastic", "ar": "بلاستيك صلب متعدد الطبقات", "source": {"kind": "external", "title": "NOAA & Woods Hole Marine Debris Timeline", "url": "https://marinedebris.noaa.gov/", "accessed": "2026-12-07"}},
+  {"id": "plastic_unknown", "years_min": 450, "years_max": 500, "en": "Mixed plastic item", "ar": "قطعة بلاستيكية غير محددة", "source": {"kind": "external", "title": "NOAA & Woods Hole Marine Debris Timeline", "url": "https://marinedebris.noaa.gov/", "accessed": "2026-12-07"}},
+  {"id": "cardboard", "years_min": 0.17, "years_max": 0.25, "en": "Cardboard box", "ar": "صندوق كرتون", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-12-07"}},
+  {"id": "carton_beverage", "years_min": 5, "years_max": 5, "en": "Laminated drink carton", "ar": "علبة مشروبات مبطنة", "source": {"kind": "external", "title": "US Forest Service, Trash Timeline", "url": "https://www.fs.usda.gov/media/255248", "accessed": "2026-12-07"}},
+  {"id": "metal_other", "years_min": 100, "years_max": 500, "en": "Mixed scrap metal", "ar": "خردة معدنية متنوعة", "source": {"kind": "external", "title": "US Forest Service, Trash Timeline", "url": "https://www.fs.usda.gov/media/255248", "accessed": "2026-12-07"}},
+  {"id": "organic_garden", "years_min": 0.17, "years_max": 1, "en": "Leaves and garden trimmings", "ar": "أوراق أشجار ومخلفات حدائق", "source": {"kind": "external", "title": "US EPA Materials & Landfills", "url": "https://www.epa.gov/facts-and-figures-about-materials-waste-and-recycling", "accessed": "2026-12-07"}},
+  {"id": "ewaste_small", "years_min": 500, "years_max": 1000, "en": "Small electronic casings", "ar": "هياكل الإلكترونيات الصغيرة", "source": {"kind": "external", "title": "US EPA Materials & Landfills", "url": "https://www.epa.gov/facts-and-figures-about-materials-waste-and-recycling", "accessed": "2026-12-07"}},
+  {"id": "ewaste_large", "years_min": 500, "years_max": 1000, "en": "Large appliance plastics and alloys", "ar": "مكوّنات الأجهزة الكبيرة", "source": {"kind": "external", "title": "US EPA Materials & Landfills", "url": "https://www.epa.gov/facts-and-figures-about-materials-waste-and-recycling", "accessed": "2026-12-07"}},
+  {"id": "battery", "years_min": 100, "years_max": 500, "en": "Battery casing and metals", "ar": "غلاف البطارية ومعادنها", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-12-07"}},
+  {"id": "hazardous_chemical", "years_min": 200, "years_max": 1000, "en": "Chemical container and residues", "ar": "عبوة ومخلفات كيميائية", "source": {"kind": "external", "title": "US EPA Materials & Landfills", "url": "https://www.epa.gov/facts-and-figures-about-materials-waste-and-recycling", "accessed": "2026-12-07"}},
+  {"id": "medical", "years_min": 100, "years_max": 500, "en": "Medical plastics and sharps", "ar": "مستلزمات طبية بلاستيكية ومعدنية", "source": {"kind": "external", "title": "US Forest Service, Trash Timeline", "url": "https://www.fs.usda.gov/media/255248", "accessed": "2026-12-07"}},
+  {"id": "wood", "years_min": 10, "years_max": 15, "en": "Painted or lumber wood", "ar": "أخشاب وألواح مطلية", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-12-07"}},
+  {"id": "construction", "years_min": 1000, "years_max": 1000000, "en": "Concrete, brick, and ceramic", "ar": "خرسانة وطوب وخزف", "source": {"kind": "external", "title": "US Forest Service, Trash Timeline", "url": "https://www.fs.usda.gov/media/255248", "accessed": "2026-12-07"}},
+  {"id": "general_residual", "years_min": 50, "years_max": 500, "en": "Mixed household residual waste", "ar": "نفايات منزلية مختلطة", "source": {"kind": "external", "title": "Milton Keynes Council, Litter breakdown display", "url": "https://www.milton-keynes.gov.uk/sites/default/files/2022-02/Litter%20wall%20display.pdf", "accessed": "2026-12-07"}}
  ]
 }

@@ -5,7 +5,7 @@ import asyncio
 import numpy as np
 from PIL import Image
 
-from app import aggregator, config
+from app import aggregator, config, mapper
 from app.imaging import PreparedImage
 from app.orchestrator import Orchestrator
 from app.sources.vision_clip import VisionClip, match_sublabels
@@ -162,7 +162,9 @@ def test_single_source_extreme_hazard_forces_uncertain(monkeypatch):
         "azure": {"glass": 0.95, "paper": 0.05},
         "clip": {"medical": 0.90, "glass": 0.10},
     })
-    assert d.status == "uncertain" and d.hazard is True and d.hazard_id == "medical"
+    assert d.status == "uncertain"
+    monkeypatch.undo()
+    config.get_settings.cache_clear() and d.hazard is True and d.hazard_id == "medical"
 
 
 def test_minority_cannot_ride_other_majority_partial_threshold(monkeypatch):
@@ -196,3 +198,42 @@ def test_build_reasons_filters_low_scores_and_caps_per_source():
     reasons = orch._build_reasons(d, True, results, {}, "ar")
     assert all("dust" not in r and "medical" not in r for r in reasons)
     assert sum(1 for r in reasons if r.startswith("azure:")) <= 2
+
+
+def test_bread_three_source_majority_under_heavy_dissent(monkeypatch):
+    monkeypatch.delenv("POLICY_V2", raising=False)
+    # Exact reproduction under previous 0.55 / 0.45 / 0.40 weights
+    for wc, wl, wa in [("0.55", "0.45", "0.4"), ("0.45", "0.45", "0.55")]:
+        monkeypatch.setenv("W_CLIP", wc)
+        monkeypatch.setenv("W_LOCAL", wl)
+        monkeypatch.setenv("W_AZURE", wa)
+        config.get_settings.cache_clear()
+        d = aggregator.decide({
+            "local_onnx": {"organic_food": 0.69, "cardboard": 0.14},
+            "azure": {"organic_food": 0.93, "plastic_unknown": 0.07},
+            "clip": {"carton_beverage": 0.81, "plastic_unknown": 0.06},
+        })
+        assert d.status == "ok" and d.agreement == "partial" and d.category_id == "organic_food"
+    monkeypatch.undo()
+    config.get_settings.cache_clear()
+
+
+def test_weak_two_of_three_majority_stays_uncertain(monkeypatch):
+    monkeypatch.delenv("POLICY_V2", raising=False)
+    monkeypatch.setenv("W_CLIP", "0.55")
+    monkeypatch.setenv("W_LOCAL", "0.45")
+    monkeypatch.setenv("W_AZURE", "0.4")
+    config.get_settings.cache_clear()
+    d = aggregator.decide({
+        "local_onnx": {"organic_food": 0.52, "cardboard": 0.48},
+        "azure": {"organic_food": 0.52, "cardboard": 0.48},
+        "clip": {"carton_beverage": 0.90, "organic_food": 0.10},
+    })
+    monkeypatch.undo()
+    config.get_settings.cache_clear()
+    assert d.status == "uncertain"
+
+
+def test_organic_food_maps_baked_goods_and_loaf():
+    mapped = mapper.map_labels([("baked goods", 0.99), ("loaf", 0.95), ("bread", 0.99)])
+    assert mapped.get("organic_food", 0) == 1.0

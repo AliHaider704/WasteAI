@@ -10,7 +10,6 @@ export const styles = "lifecycle";
 const MIN_Y = 1 / 12; // one month
 const MAX_Y = 1000000;
 const SPAN = Math.log10(MAX_Y) - Math.log10(MIN_Y);
-const HAZARD = /^(battery|hazardous_chemical|medical|ewaste_)/;
 const NS = "http://www.w3.org/2000/svg";
 const TICKS = [MIN_Y, 1, 100, 1000, MAX_Y];
 let icons = null;
@@ -76,7 +75,7 @@ export default function init(ctx) {
 
   mount(ctx, "time-machine", (cat, entries) => {
     const entry = entries.find((e) => e.id === cat.id);
-    if (!entry || HAZARD.test(cat.id) || cat.hazard) return null;
+    if (!entry) return null;
     const { years_min: min, years_max: max } = entry;
     const wrap = document.createElement("div");
     wrap.className = "f-time";
