@@ -1,5 +1,5 @@
 # File: server/app/sources/vision_clip.py
-"""Zero-shot image-text ONNX source (A40, upgraded for Dual-Giant ARM64 ensemble)."""
+"""Zero-shot image-text ONNX source (A40, upgraded for Dual-Giant ARM64 ensemble + sublabels)."""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +17,9 @@ _CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)
 _CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32)
 _SIGLIP_MEAN = np.array([0.5, 0.5, 0.5], dtype=np.float32)
 _SIGLIP_STD = np.array([0.5, 0.5, 0.5], dtype=np.float32)
-DEFAULT_TEXT_PATH = Path(__file__).resolve().parents[2] / "data" / "clip_text.json"
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+DEFAULT_TEXT_PATH = DATA_DIR / "clip_text.json"
+DEFAULT_SUBLABELS_META = DATA_DIR / "sublabels.json"
 
 
 class ClipError(Exception):
@@ -40,6 +42,20 @@ def load_text_vectors(path: str | Path) -> tuple[list[str], np.ndarray]:
     return ids, mat
 
 
+def load_sublabels(npz_path: str | Path | None, meta_path: str | Path = DEFAULT_SUBLABELS_META):
+    """Load optional sublabels matrix + metadata; returns (items, mat) or ([], None)."""
+    p_meta = Path(meta_path)
+    p_npz = Path(npz_path) if npz_path else None
+    if not p_meta.is_file() or p_npz is None or not p_npz.is_file():
+        return [], None
+    items = json.loads(p_meta.read_text("utf-8")).get("items") or []
+    mat = np.load(p_npz)["mat"].astype(np.float32)
+    if len(items) != len(mat):
+        return [], None
+    mat /= np.linalg.norm(mat, axis=1, keepdims=True) + 1e-12
+    return items, mat
+
+
 def zero_shot(embedding: np.ndarray, ids: list[str], mat: np.ndarray,
               temperature: float = 100.0, k: int = 5) -> list[dict]:
     """Cosine similarity to every category, softmax with fixed temperature, top-k."""
@@ -54,10 +70,32 @@ def zero_shot(embedding: np.ndarray, ids: list[str], mat: np.ndarray,
     return [{"label": ids[i], "score": round(float(p[i]), 4)} for i in idx]
 
 
+def match_sublabels(embedding: np.ndarray, items: list[dict], mat: np.ndarray | None,
+                    target_cats: set[str] | None = None) -> dict[str, dict]:
+    """Best granular sub-label per category in <2ms dot product on the already computed image vector."""
+    if not items or mat is None:
+        return {}
+    e = np.asarray(embedding, dtype=np.float32).reshape(-1)
+    if not np.isfinite(e).all() or e.shape[0] != mat.shape[1]:
+        return {}
+    e = e / (np.linalg.norm(e) + 1e-12)
+    sims = mat @ e
+    best: dict[str, tuple[float, dict]] = {}
+    for i, it in enumerate(items):
+        cat = it["cat"]
+        if target_cats is not None and cat not in target_cats:
+            continue
+        sc = float(sims[i])
+        if cat not in best or sc > best[cat][0]:
+            best[cat] = (sc, it)
+    return {cat: it for cat, (_, it) in best.items()}
+
+
 class VisionClip(Source):
     def __init__(self, model_path: str | None, ids: list[str], mat: np.ndarray,
                  size: int = 224, norm: str = "clip", temperature: float = 100.0,
-                 threads: int = 2, name: str = "clip", session=None) -> None:
+                 threads: int = 2, name: str = "clip", session=None,
+                 sub_items: list[dict] | None = None, sub_mat: np.ndarray | None = None) -> None:
         self.name = name
         self.model_path, self.ids, self.mat = model_path, ids, mat
         self.size, self.norm = int(size), norm.strip().lower()
@@ -65,7 +103,10 @@ class VisionClip(Source):
         self._session = session
         self._input_name = ""
         self._output_name = ""
-        self._mean, self._std = (_SIGLIP_MEAN, _SIGLIP_STD) if self.norm == "siglip" else (_CLIP_MEAN, _CLIP_STD)
+        self._sub_items = sub_items or []
+        self._sub_mat = sub_mat
+        mean_std = (_SIGLIP_MEAN, _SIGLIP_STD) if self.norm == "siglip" else (_CLIP_MEAN, _CLIP_STD)
+        self._mean, self._std = mean_std
         self.health = {"status": "down", "reason": "not_loaded", "checked_at": None, "latency_ms": None}
         if session is not None:
             self._bind()
@@ -75,8 +116,11 @@ class VisionClip(Source):
         """None unless <PREFIX>_ENABLED=true; supports CLIP and CLIP2."""
         if not enabled_by_env(prefix):
             return None
-        default_txt = DEFAULT_TEXT_PATH if prefix == "CLIP" else DEFAULT_TEXT_PATH.with_name("clip2_text.json")
+        is_main = prefix == "CLIP"
+        default_txt = DEFAULT_TEXT_PATH if is_main else DEFAULT_TEXT_PATH.with_name("clip2_text.json")
+        default_sub = DATA_DIR / ("sublabels_clip.npz" if is_main else "sublabels_clip2.npz")
         ids, mat = load_text_vectors(os.getenv(f"{prefix}_TEXT_PATH") or default_txt)
+        sub_items, sub_mat = load_sublabels(os.getenv(f"{prefix}_SUBLABELS_PATH") or default_sub)
         return cls(
             os.getenv(f"{prefix}_MODEL_PATH"),
             ids,
@@ -86,6 +130,8 @@ class VisionClip(Source):
             temperature=float(os.getenv(f"{prefix}_TEMP", "100")),
             threads=int(os.getenv(f"{prefix}_THREADS", "2")),
             name=name,
+            sub_items=sub_items,
+            sub_mat=sub_mat,
         )
 
     @property
@@ -128,10 +174,18 @@ class VisionClip(Source):
         arr = ((arr - self._mean) / self._std).transpose(2, 0, 1)
         return np.ascontiguousarray(arr[np.newaxis, ...], dtype=np.float32)
 
-    def _infer(self, prepared: PreparedImage) -> list[dict]:
+    def _embed(self, prepared: PreparedImage) -> np.ndarray:
         out_names = [self._output_name] if self._output_name else None
-        out = self._session.run(out_names, {self._input_name: self._preprocess(prepared)})[0]
-        return zero_shot(np.asarray(out), self.ids, self.mat, self.temperature)
+        return np.asarray(self._session.run(out_names, {self._input_name: self._preprocess(prepared)})[0])
+
+    def _infer(self, prepared: PreparedImage) -> list[dict]:
+        return zero_shot(self._embed(prepared), self.ids, self.mat, self.temperature)
+
+    def _infer_with_sublabels(self, prepared: PreparedImage) -> tuple[list[dict], dict[str, dict]]:
+        emb = self._embed(prepared)
+        top = zero_shot(emb, self.ids, self.mat, self.temperature)
+        subs = match_sublabels(emb, self._sub_items, self._sub_mat, {t["label"] for t in top})
+        return top, subs
 
     def selftest(self) -> dict:
         """One real inference on a generated image; checks dimension, NaN and probabilities."""
@@ -162,3 +216,13 @@ class VisionClip(Source):
         except Exception as exc:
             return SourceResult(self.name, False, error=type(exc).__name__)
         return SourceResult(self.name, True, top)
+
+    async def classify_rich(self, prepared: PreparedImage) -> tuple[SourceResult, dict[str, dict]]:
+        """Classify and also return best granular sub-label per top category."""
+        if not self.ready:
+            return SourceResult(self.name, False, error="model_not_loaded"), {}
+        try:
+            top, subs = await asyncio.to_thread(self._infer_with_sublabels, prepared)
+        except Exception as exc:
+            return SourceResult(self.name, False, error=type(exc).__name__), {}
+        return SourceResult(self.name, True, top), subs

@@ -10,7 +10,10 @@
     "JPEG",
     "PNG",
     "WebP",
-    "MB"
+    "MB",
+    "Brave",
+    "Shields",
+    "brave://settings/content/camera"
   ],
   "brands": [
     "SigLIP2-Large",

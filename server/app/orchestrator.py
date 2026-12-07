@@ -5,6 +5,7 @@ import logging
 import time
 
 from app import aggregator, catalog, mapper, mapper_v2, policy, weighting
+from app.config import get_settings
 from app.sources.vision_azure import VisionAzure
 from app.sources.vision_llm import VisionLLM
 from app.sources.vision_reciclapi import VisionReciclAPI
@@ -32,22 +33,29 @@ def _pairs(top) -> list[tuple[str, float]]:
     return out
 
 
-async def _call(name: str, src, data: bytes):
-    fn = next((getattr(src, m) for m in ("classify", "predict", "run") if hasattr(src, m)), None)
+async def _call(name: str, src, data: bytes, sublabels: dict[str, dict]):
+    rich = getattr(src, "classify_rich", None)
+    fn = rich if rich is not None else next(
+        (getattr(src, m) for m in ("classify", "predict", "run") if hasattr(src, m)), None
+    )
     try:
         res = fn(data)
         if inspect.isawaitable(res):
             res = await asyncio.wait_for(res, TIMEOUT)
+        if rich is not None and isinstance(res, tuple):
+            res, subs = res
+            if subs:
+                sublabels[name] = subs
         pairs = _pairs(_get(res, "top", []))
         return name, bool(_get(res, "ok", False)), pairs
     except Exception:  # a failing source is skipped, never fatal
         return name, False, []
 
 
-async def _timed(name: str, src, data: bytes, timings: dict):
+async def _timed(name: str, src, data: bytes, timings: dict, sublabels: dict[str, dict]):
     """Run one source call and record its duration (monotonic clock, ms)."""
     t = time.perf_counter()
-    res = await _call(name, src, data)
+    res = await _call(name, src, data, sublabels)
     timings[name] = max(0, int((time.perf_counter() - t) * 1000))
     return res
 
@@ -132,18 +140,13 @@ class Orchestrator:
         return self.statuses()
 
     async def deep(self) -> dict:
-        """Admin view: re-run local + clip self-tests, hourly Azure check if enabled."""
-        local = {"status": "down", "reason": "not_loaded"}
-        if self.local is not None and hasattr(self.local, "selftest"):
-            local = await asyncio.to_thread(self.local.selftest)
-        azure = await self.azure.deep_check() if self.azure.enabled else {"status": "disabled"}
-        if self.azure.enabled:
-            try:
-                from app import quota
-                azure["quota_used"], azure["quota_limit"] = quota.used(), quota.LIMIT
-            except Exception:
-                azure["quota_used"] = None
-        out = {"local_onnx": local, "azure": azure}
+        """Real check of local and Azure (Azure cached 1 h by VisionAzure.deep_check)."""
+        local = (
+            await asyncio.to_thread(self.local.selftest)
+            if self.local is not None and hasattr(self.local, "selftest")
+            else {"status": self.local_status(), "reason": "no_selftest"}
+        )
+        out = {"local_onnx": local, "azure": await self.azure.deep_check()}
         if self.clip is not None and hasattr(self.clip, "selftest"):
             out["clip"] = await asyncio.to_thread(self.clip.selftest)
         return out
@@ -162,31 +165,89 @@ class Orchestrator:
     def llm_active(self) -> bool:
         return self.llm is not None and bool(self.llm.enabled)
 
+    def _build_reasons(self, d, is_ok: bool, results, sublabels: dict, lang: str) -> list[str]:
+        """Build human/diagram reasons (sublabels for zero-shot sources, labels for cloud; ok & uncertain)."""
+        local_obj = getattr(self, "local", None)
+        reason: list[str] = []
+        targets = [d.category_id] if (is_ok and d.category_id) else []
+        if d.fallback:
+            targets = [c for c, _ in d.alternatives]
+        elif not targets:
+            if d.hazard_id:
+                targets.append(d.hazard_id)
+            for c, _ in d.alternatives[:ALT_SHOWN]:
+                if c not in targets:
+                    targets.append(c)
+        lkey = "ar" if lang == "ar" else "en"
+        for name, ok, pairs in results:
+            if not ok or not pairs:
+                continue
+            if _is_identity_source(name, local_obj):
+                matched = False
+                for t in targets:
+                    if any(lb == t for lb, _ in pairs):
+                        sub = (sublabels.get(name) or {}).get(t)
+                        lbl = sub.get(lkey) if isinstance(sub, dict) else None
+                        reason.append(f"{name}:{lbl or t}>{t}")
+                        matched = True
+                if not matched and not is_ok:
+                    top_lb = pairs[0][0]
+                    sub = (sublabels.get(name) or {}).get(top_lb)
+                    lbl = sub.get(lkey) if isinstance(sub, dict) else None
+                    reason.append(f"{name}:{lbl or top_lb}>{top_lb}")
+            else:
+                for t in targets:
+                    reason += [f"{name}:{lb}>{t}" for lb in mapper.matching_labels(pairs, t)]
+        if d.fallback:
+            reason.append("group_fallback")
+        return reason
+
     async def run(self, data, lang: str, request_id: str, allow_cloud_llm: bool = False) -> dict:
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
-        results = await asyncio.gather(*[_timed(n, s, data, timings) for n, s in self.sources])
-        if not any(ok for _, ok, _ in results):
-            raise AllSourcesFailed
-        answered = [n for n, ok, _ in results if ok]
-        if len(self.sources) > 1 and len(answered) == 1:
-            LOG.warning("degraded", extra={
-                "event": "degraded", "request_id": request_id,
-                "source_status": {n: ok for n, ok, _ in results}})
+        sublabels: dict[str, dict] = {}
+        local_obj = getattr(self, "local", None)
+        has_local = any(n in ("local_onnx", "clip") for n, _ in self.sources)
+        cascade_azure = bool(get_settings().azure_cascade_only) and has_local
+        stage1 = [(n, s) for n, s in self.sources if not (cascade_azure and n == "azure")]
+        deferred_azure = next((s for n, s in self.sources if cascade_azure and n == "azure"), None)
+
+        results = await asyncio.gather(*[_timed(n, s, data, timings, sublabels) for n, s in stage1])
         cats = catalog.by_id(lang)
         usable = {}
         for name, ok, pairs in results:
-            scores = _score(pairs, name, getattr(self, "local", None)) if ok else {}
+            scores = _score(pairs, name, local_obj) if ok else {}
             if scores:
                 usable[name] = scores
-        first = aggregator.decide(usable, _strengths(results, usable, getattr(self, "local", None))) if usable else None
+        first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
+
+        # Local-first cascade: call Azure only if local failed, disagreed, or stayed uncertain
+        need_azure = first is None or first.status != "ok" or first.agreement != "full"
+        if deferred_azure is not None and need_azure:
+            az_res = await _timed("azure", deferred_azure, data, timings, sublabels)
+            results.append(az_res)
+            if az_res[1]:
+                scores = _score(az_res[2], "azure", local_obj)
+                if scores:
+                    usable["azure"] = scores
+            first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
+
+        if not any(ok for _, ok, _ in results):
+            raise AllSourcesFailed
+        answered = [n for n, ok, _ in results if ok]
+        if len(stage1) > 1 and len(answered) == 1:
+            LOG.warning("degraded", extra={
+                "event": "degraded", "request_id": request_id,
+                "source_status": {n: ok for n, ok, _ in results}})
+
         if (allow_cloud_llm and self.llm_active() and not (first and first.hazard)
                 and (first is None or first.status != "ok" or first.agreement == "none")):
-            name, ok, pairs = await _timed("llm", self.llm, data, timings)
+            name, ok, pairs = await _timed("llm", self.llm, data, timings, sublabels)
             results.append((name, ok, pairs))
-            scores = _score(pairs, name, getattr(self, "local", None)) if ok else {}
+            scores = _score(pairs, name, local_obj) if ok else {}
             if scores:
                 usable[name] = scores
+
         if not usable:
             return {
                 "request_id": request_id,
@@ -196,31 +257,17 @@ class Orchestrator:
                 "agreement": "none",
                 "hazard": False,
                 "guidance": None,
-                "sources": _source_items(results, timings, getattr(self, "local", None)),
+                "sources": _source_items(results, timings, local_obj),
                 "elapsed_ms": int((time.perf_counter() - t0) * 1000),
             }
-        d = aggregator.decide(usable, _strengths(results, usable, getattr(self, "local", None)))
+        d = aggregator.decide(usable, _strengths(results, usable, local_obj))
         is_ok = d.status == "ok"
 
         def brief(cid: str, score: float) -> dict:
             return {"id": cid, "name": cats.get(cid, {}).get("name", cid),
                     "confidence": round(score, 2)}
 
-        reason: list[str] = []
-        why_id = d.category_id if is_ok else d.hazard_id
-        if why_id:
-            targets = [why_id]
-            if d.fallback:
-                targets = [c for c, _ in d.alternatives]
-            for name, _ok, pairs in results:
-                for t in targets:
-                    if _is_identity_source(name, getattr(self, "local", None)):
-                        if any(lb == t for lb, _ in pairs):
-                            reason.append(f"{name}:{t}>{t}")
-                    else:
-                        reason += [f"{name}:{lb}>{t}" for lb in mapper.matching_labels(pairs, t)]
-        if d.fallback:
-            reason.append("group_fallback")
+        reason = self._build_reasons(d, is_ok, results, sublabels, lang)
         guide_id = d.category_id if is_ok else d.hazard_id
         guidance = None
         if guide_id:
@@ -237,7 +284,7 @@ class Orchestrator:
                         "confidence": round(d.confidence, 2)}
         winner = d.category_id or (d.alternatives[0][0] if d.alternatives else None)
         masses = {n: mapper_v2.map_labels_v2(p) for n, ok, p in results
-                  if ok and n in usable and not _is_identity_source(n, getattr(self, "local", None))}
+                  if ok and n in usable and not _is_identity_source(n, local_obj)}
         ev = mapper_v2.evidence(masses, aggregator.weights(), winner) if masses else None
         out = {
             "request_id": request_id,
@@ -248,7 +295,7 @@ class Orchestrator:
             "hazard": d.hazard,
             "guidance": guidance,
             "reason": reason,
-            "sources": _source_items(results, timings, getattr(self, "local", None)),
+            "sources": _source_items(results, timings, local_obj),
             "elapsed_ms": int((time.perf_counter() - t0) * 1000),
         }
         if ev:

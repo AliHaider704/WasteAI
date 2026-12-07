@@ -154,23 +154,28 @@ export default function init(ctx) {
       svg.setAttribute("viewBox", `0 0 ${Math.round(w.width)} ${Math.round(w.height)}`);
       pairs.forEach(([a, b], i) => paths[i].setAttribute("d", link(svg, a, b, board)));
     };
-    draw();
+    const safeDraw = () => {
+      if (board.getBoundingClientRect().width > 0) draw();
+    };
+    safeDraw();
+    requestAnimationFrame(safeDraw);
+    const detailsEl = host.closest("details") || host;
+    if (detailsEl && detailsEl.tagName === "DETAILS") {
+      detailsEl.addEventListener("toggle", () => { if (detailsEl.open) requestAnimationFrame(safeDraw); });
+    }
     if (!result.hazard) requestAnimationFrame(() => root.classList.add("is-drawn"));
     else root.classList.add("is-static");
-    if ("ResizeObserver" in window) new ResizeObserver(draw).observe(board);
+    if ("ResizeObserver" in window) new ResizeObserver(safeDraw).observe(board);
     return root;
   }
 
   onCard((card, result) => {
     const why = card.querySelector(".result__why");
-    if (!why) return;
-    const attach = () => {
-      const box = why.querySelector(".f-details");
-      if (!box || box.querySelector(".f-evidence") || box.dataset.evidence === "1") return;
-      box.dataset.evidence = "1";
-      build(card, result, box).catch(() => {});
-    };
-    new MutationObserver(attach).observe(why, { childList: true });
-    attach();
+    if (!why || why.querySelector(".f-evidence") || why.dataset.evidence === "1") return;
+    why.dataset.evidence = "1";
+    build(card, result, why).catch((err) => {
+      delete why.dataset.evidence;
+      if (typeof console !== "undefined" && console.warn) console.warn("evidence:", err);
+    });
   });
 }

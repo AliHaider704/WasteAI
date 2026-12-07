@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     azure_vision_endpoint: str = ""
     azure_vision_key: str = ""
+    azure_cascade_only: bool = True
     reciclapi_key: str = ""
     log_level: str = "INFO"
     llm_tiebreaker_enabled: bool = False
@@ -26,6 +27,8 @@ class Settings(BaseSettings):
     w_reciclapi: float = Field(0.2, gt=0, le=1)
     w_llm: float = Field(0.3, gt=0, le=1)
     w_clip: float = Field(0.3, gt=0, le=1)  # A40, used only when CLIP_ENABLED=true
+    ok_full_min: float = Field(0.52, gt=0, le=1)
+    ok_partial_min: float = Field(0.55, gt=0, le=1)
     clip_enabled: bool = False
     clip2_enabled: bool = False
     # Per-client /classify limit per minute (event mode raises it, A34). Default unchanged.

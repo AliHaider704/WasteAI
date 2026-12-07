@@ -74,9 +74,9 @@ export default function init(ctx) {
     paint();
     const { store: api } = await import("../api.js");
     const card = document.querySelector(".result__card");
-    await decorate(card, api.result || {});
     const why = card && card.querySelector("details.result__why");
     if (why && on) why.open = true;
+    await decorate(card, api.result || {});
   });
   host.append(b);
   ctx.on("i18n:change", paint);

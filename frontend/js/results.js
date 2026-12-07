@@ -18,7 +18,7 @@ live.className = "visually-hidden";
 live.setAttribute("role", "status");
 let catalog = [];
 let catalogLang = null;
-let whyOpen = false; // keeps the "Why?" panel state across re-renders
+let whyOpen = true; // show reasoning & SVG diagram cleanly on result view
 
 if (root) {
   root.before(live);

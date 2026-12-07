@@ -26,8 +26,10 @@ export function labelFor(raw, lang = getLang()) {
 }
 
 function isKnown(raw, lang) {
+  const s = String(raw || "").trim();
+  if (/[\u0600-\u06FF]/.test(s)) return true;
   const dict = cache[lang] || {};
-  const key = String(raw || "").trim().toLowerCase();
+  const key = s.toLowerCase();
   return Object.prototype.hasOwnProperty.call(dict, key) && key[0] !== "_";
 }
 

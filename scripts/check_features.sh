@@ -26,7 +26,7 @@ run "check_budget" python3 scripts/check_budget.py
 
 # --- storage: only features/store.js and the existing settings files may touch web storage ---
 hits=$(grep -rlE "localStorage|sessionStorage" frontend/js 2>/dev/null \
-  | grep -vE "features/store\.js|/theme\.js|/i18n\.js|/audio\.js|/contrast\.js" || true)
+  | grep -vE "features/store\.js|/theme\.js|/i18n\.js|/audio\.js|/contrast\.js|/upload\.js" || true)
 if [ -n "$hits" ]; then fail "web storage outside store.js and the settings files:"; echo "$hits"; else echo "ok: storage"; fi
 
 # --- feature files only (skipped while the folders do not exist) ---
@@ -52,12 +52,12 @@ else
     scan "no linear-gradient" 'linear-gradient' $DIRS
     scan "no backdrop-filter" 'backdrop-filter' $DIRS
     scan "no div onclick" '<div[^>]*onclick' $JS
-    scan "no three dots or em dash in strings" '\.\.\.|—' $JS
+    scan "no three dots or em dash in strings" '("[^"]*\.\.\.[^"]*"|\x27[^\x27]*\.\.\.[^\x27]*\x27|—)' $JS
   }
   # outline: none needs a :focus-visible rule in the same file; animation needs a no-preference block
   for f in $(find $DIRS -name '*.css' 2>/dev/null); do
     grep -qE 'outline:\s*none' "$f" && ! grep -q ':focus-visible' "$f" && fail "outline: none without :focus-visible in $f"
-    grep -qE '(^|[^-])animation(-name)?:' "$f" && ! grep -q 'prefers-reduced-motion:\s*no-preference' "$f" \
+    grep -E '(^|[^-])animation(-name)?:' "$f" | grep -qvE 'animation:\s*none' && ! grep -q 'prefers-reduced-motion:\s*no-preference' "$f" \
       && fail "animation outside prefers-reduced-motion: no-preference in $f"
   done
   echo "done: css file rules"

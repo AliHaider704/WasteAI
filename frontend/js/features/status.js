@@ -3,7 +3,20 @@
 export const styles = true;
 
 const POLL_MS = 30000;
-const KNOWN = ["up", "down", "quota", "disabled"];
+const SRC_KEYS = {
+  local_onnx: "f.status.src.local_onnx",
+  clip: "f.status.src.clip",
+  azure: "f.status.src.azure",
+  reciclapi: "f.status.src.reciclapi",
+  llm: "f.status.src.llm",
+};
+const STATE_KEYS = {
+  up: "f.status.state.up",
+  down: "f.status.state.down",
+  quota: "f.status.state.quota",
+  disabled: "f.status.state.disabled",
+  unknown: "f.status.state.unknown",
+};
 
 export default function init(ctx) {
   const host = ctx.slot("footer");
@@ -43,14 +56,15 @@ export default function init(ctx) {
     if (loading && !data) note.textContent = t("f.status.loading");
     else if (failed && !data) note.textContent = t("f.status.error");
     else if (data) {
-      note.textContent = t(data.status === "ok" ? "f.status.ok" : "f.status.degraded");
+      const statusKey = data.status === "ok" ? "f.status.ok" : "f.status.degraded";
+      note.textContent = t(statusKey);
       const srcs = data.sources || {};
       for (const name of Object.keys(srcs)) {
         const li = document.createElement("li");
-        const k = "f.status.src." + name;
-        const label = t(k) || name;
+        const label = SRC_KEYS[name] ? t(SRC_KEYS[name]) : name;
         const s = String(srcs[name]);
-        li.textContent = label + ": " + t("f.status.state." + (KNOWN.includes(s) ? s : "unknown"));
+        const stateKey = STATE_KEYS[s] || STATE_KEYS.unknown;
+        li.textContent = label + ": " + t(stateKey);
         list.append(li);
       }
     }

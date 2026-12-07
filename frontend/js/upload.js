@@ -6,7 +6,6 @@
 import { classify, ApiError, store } from "./api.js";
 import { log } from "./log.js";
 import { createConsent } from "./consent.js";
-import { openBatch, setPrepare } from "./batch.js";
 import { isCameraSupported, startCamera, stopCamera, grabFrame } from "./camera.js";
 
 const MAX_SIDE = 1024;
@@ -219,7 +218,7 @@ function handleFiles(files, source) {
   const list = Array.from(files || []);
   if (list.length > 1) {
     if (state.mode !== "idle") closePanel(false);
-    openBatch(list.slice(0, 40), toJpeg); // batch.js keeps the first MAX_PHOTOS images
+    import("./batch.js").then((m) => m.openBatch(list.slice(0, 40), toJpeg));
     return;
   }
   handleFile(list[0], source);
@@ -411,7 +410,6 @@ function bindDragAndDrop() {
 }
 
 function bind() {
-  setPrepare(toJpeg);
   document.addEventListener("click", (e) => {
     const trigger = e.target.closest("[data-action]");
     if (!trigger) return;

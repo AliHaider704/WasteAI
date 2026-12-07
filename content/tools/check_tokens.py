@@ -37,8 +37,12 @@ def decls(block):
 
 def themes(css):
     """Return (light, dark) dicts of color tokens."""
-    i = css.index("@media (prefers-color-scheme: dark)")
     j = css.index(':root[data-theme="dark"]')
+    i = css.find("@media (prefers-color-scheme: dark)")
+    if i == -1:
+        i = css.find("@media not all")
+    if i == -1:
+        i = j
     light = decls(css[:i])
     dark = decls(css[j:css.index("/* Theme-independent", j)])
     return light, dark

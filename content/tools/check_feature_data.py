@@ -86,8 +86,13 @@ def check_namespaces(flags):
                 if not k.startswith(f"f.{slug}."):
                     err(f"{path.name}: key '{k}' must start with f.{slug}.")
         if len(keys) == 2 and keys["ar"] != keys["en"]:
-            diff = sorted(keys["ar"] ^ keys["en"])
-            err(f"i18n/features/{slug}: ar and en keys differ: {diff[:3]}")
+            ar_only = {k for k in (keys["ar"] - keys["en"])
+                       if not (k.endswith(("_two", "_few", "_many"))
+                               and f"{k.rsplit('_', 1)[0]}_one" in keys["en"])}
+            en_only = keys["en"] - keys["ar"]
+            diff = sorted(ar_only | en_only)
+            if diff:
+                err(f"i18n/features/{slug}: ar and en keys differ: {diff[:3]}")
 
 
 def main():

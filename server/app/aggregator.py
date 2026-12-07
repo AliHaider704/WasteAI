@@ -16,6 +16,8 @@ WEIGHTS = {"local_onnx": 0.6, "azure": 0.4, "reciclapi": 0.2, "llm": 0.3, "clip"
 # (scripts/fit_temperature.py) and record before/after in DECISIONS.
 TEMPERATURE = 1.0  # >1 softens the combined scores, <1 sharpens; 1.0 = off
 OK_MIN = 0.65
+OK_FULL_MIN = 0.52
+OK_PARTIAL_MIN = 0.55
 SINGLE_OK_MIN = 0.80
 HAZARD_MIN = 0.35
 ALT_MIN = 0.05
@@ -146,14 +148,24 @@ def decide(scores: dict[str, dict[str, float]],
     ranked = sorted(combined.items(), key=lambda kv: (-kv[1], kv[0]))
     top_id, top_score = ranked[0]
     agreement = agreement_of(scores)
+    from .config import get_settings
+
+    st = get_settings()
     pol = policy.params(OK_MIN, SINGLE_OK_MIN) if policy.enabled() else None
     ok_min, single_min = (pol.ok_min, pol.single_ok_min) if pol else (OK_MIN, SINGLE_OK_MIN)
-    ok = top_score >= ok_min and (
-        agreement in ("full", "partial")
-        or (agreement == "single_source" and top_score >= single_min)
-    )
     hazards = [(c, s) for c, s in ranked if c in HAZARD_IDS and s >= HAZARD_MIN]
     hazard_id = hazards[0][0] if hazards else None
+    safe_agreement = hazard_id is None or hazard_id == top_id
+    if agreement == "full":
+        need = st.ok_full_min if (safe_agreement and not pol) else ok_min
+        ok = top_score >= need
+    elif agreement == "partial":
+        need = st.ok_partial_min if (safe_agreement and not pol) else ok_min
+        ok = top_score >= need
+    elif agreement == "single_source":
+        ok = top_score >= single_min
+    else:
+        ok = False
     if pol and not ok and not hazard_id:  # A41: strong cloud, weak local
         cloud_cat = policy.cloud_ok(scores, strengths, pol.s_cloud, HAZARD_IDS, GROUP_OF)
         if cloud_cat:
