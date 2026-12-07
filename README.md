@@ -16,11 +16,24 @@ WasteAI classifies a photo of an everyday waste item into one of 26 actionable b
 
 ---
 
-## Visual Preview
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.png">
+    <img src="docs/assets/hero-light.png" alt="WasteAI Desktop & Mobile 8K Showcase" width="100%">
+  </picture>
+</p>
 
-| Arabic RTL + Useful Information (All 26 Categories) | Interactive SVG Reasoning Diagram (Dark / Mobile) |
+## Interactive Walkthrough
+
+<p align="center">
+  <img src="docs/assets/demo-workflow.gif" alt="WasteAI end-to-end interactive walkthrough" width="100%" />
+</p>
+
+## Themes, Bilingual RTL/LTR & Responsive Views
+
+| Four WCAG-Verified Themes (Light, Light HC, Dark, Dark HC) | Native Arabic RTL & English LTR (Desktop + Mobile) |
 | --- | --- |
-| ![Arabic RTL classification and Useful Information view](docs/assets/demo-ar-useful-info.png) | ![Interactive SVG path diagram in dark mobile view](docs/assets/demo-dark-evidence.png) |
+| <img src="docs/assets/themes-matrix-8k.png" alt="Four WasteAI accessible themes in 8K" width="100%" loading="lazy" /> | <img src="docs/assets/bilingual-responsive-8k.png" alt="Arabic RTL vs English LTR desktop and mobile 8K comparison" width="100%" loading="lazy" /> |
 
 ---
 
