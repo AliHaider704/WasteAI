@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Try WasteAI Live Demo
+    url: https://wasteai.duckdns.org/
+    about: Test waste classification directly on the hosted service before filing a report.

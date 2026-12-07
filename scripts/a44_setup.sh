@@ -1,3 +1,4 @@
+# File: scripts/a44_setup.sh
 #!/usr/bin/env bash
 # a44_setup.sh: run ONCE on the server after "git pull". Safe to run again.
 # Usage: bash a44_setup.sh [/path/to/WasteAI]   (default: current folder)

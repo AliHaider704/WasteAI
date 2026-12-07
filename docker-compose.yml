@@ -1,0 +1,22 @@
+# Convenience compose stack for local development and evaluation.
+# Production deploys bare Ubuntu + systemd + Nginx via deploy/install.sh.
+services:
+  api:
+    build: .
+    ports:
+      - "8100:8100"
+    env_file:
+      - ./server/.env
+    volumes:
+      - ./models:/app/models:ro
+    restart: unless-stopped
+
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "8000:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      - api
+    restart: unless-stopped

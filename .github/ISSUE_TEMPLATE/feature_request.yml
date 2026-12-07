@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propose a new disposal rule, UI accessibility improvement, or backend enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or gap
+      description: Describe what users struggle with or what capability is missing.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should this work in Arabic and English without breaking size or latency budgets?
+    validations:
+      required: true

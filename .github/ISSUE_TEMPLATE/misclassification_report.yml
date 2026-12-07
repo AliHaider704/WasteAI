@@ -1,0 +1,36 @@
+name: Misclassification Report
+description: Report a waste photo that received an incorrect category or misleading explanation
+title: "[Misclassification]: "
+labels: ["classification", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for helping calibrate label rules and prompts. Please do not upload sensitive personal photos.
+  - type: input
+    id: predicted
+    attributes:
+      label: What category did WasteAI return?
+      placeholder: "e.g., Uncertain (Alternatives: Carton, Food)"
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: What should the correct category be?
+      placeholder: "e.g., organic_food (نفايات الطعام)"
+    validations:
+      required: true
+  - type: dropdown
+    id: lang
+    attributes:
+      label: UI language used
+      options:
+        - Arabic (ar)
+        - English (en)
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Visual conditions and optional Details output
+      description: Mention lighting, packaging/wrappers, or what each model saw in Details mode.

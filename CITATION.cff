@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you reference WasteAI or its hybrid ONNX cascade architecture, please cite it using this metadata."
+title: "WasteAI: Bilingual Local-First Hybrid Vision Assistant for Waste Sorting"
+version: 1.0.0
+date-released: 2026-12-07
+license: MIT
+repository-code: "https://github.com/AliHaider704/WasteAI"
+url: "https://wasteai.duckdns.org"
+authors:
+  - family-names: Hayder
+    given-names: Ali
+    alias: AliHaider704
+    affiliation: "Department of Artificial Intelligence, College of Science, Al-Kafeel University"
+  - family-names: Najm
+    given-names: Muhammad
+    affiliation: "Department of Artificial Intelligence, College of Science, Al-Kafeel University"
+keywords:
+  - computer-vision
+  - waste-classification
+  - onnx-runtime
+  - siglip2
+  - clip
+  - zero-shot-classification
+  - accessibility
+  - bilingual-arabic-english

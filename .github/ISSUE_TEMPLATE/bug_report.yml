@@ -1,0 +1,32 @@
+name: Bug Report
+description: Report broken behavior in the API, classifier pipeline, or frontend UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Upload or click ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: env
+    attributes:
+      label: Environment
+      options:
+        - Live site (https://wasteai.duckdns.org)
+        - Local Python / Docker
+        - Mobile browser
+    validations:
+      required: true
