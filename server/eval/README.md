@@ -1,4 +1,7 @@
 <!-- File: server/eval/README.md -->
+
+> **Superseded:** `emilyyy04/trash_classifier` (legacy MobileNetV2 baseline) has been removed and replaced in production by the local Dual-Giant ONNX zero-shot ensemble (`SigLIP2-Large-256` INT8 + `CLIP-ViT-Large-14` quantized).
+
 Model evaluation for Phase A2 (decides D-009 / D-011). Runs on the **dev PC only**; never add torch/ultralytics to `server/requirements.txt`.
 
 ## Setup

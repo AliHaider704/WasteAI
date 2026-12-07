@@ -68,9 +68,9 @@ async def run(a) -> int:
     load_env(ROOT / "server" / ".env")
     from app import imaging
     from app.sources.vision_azure import VisionAzure
-    from app.sources.vision_local import VisionLocal
+    from app.sources.vision_clip import VisionClip
 
-    local = VisionLocal.from_env()
+    local = VisionClip.from_env(prefix="CLIP2", name="local_onnx")
     local.load()
     azure = VisionAzure.from_env()
     if not azure.enabled and not a.local_only:

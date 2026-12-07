@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
 # File: scripts/rollout_a42.sh
+#!/usr/bin/env bash
 # A42 host rollout: enable flags that passed G-C, ONE AT A TIME, measured, auto-revert on failure.
 # Run on the host as user ubuntu from the repo clone (needs sudo for systemctl/journalctl only).
 #

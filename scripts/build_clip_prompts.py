@@ -1,11 +1,5 @@
 # File: scripts/build_clip_prompts.py
-"""A40 (dev machine only): encode text prompts per category -> server/data/clip_text.json.
-
-  pip install onnxruntime tokenizers numpy
-  python3 scripts/build_clip_prompts.py --text-model text.onnx --tokenizer tokenizer.json --model-name <id>
-The text encoder never ships to the server. It must take int64 input_ids [batch, 77] and return
-embeddings [batch, dim] as its first output. Check the model card licence first (non-commercial: reject).
-"""
+"""A40 (dev/server setup): encode SigLIP2/CLIP text prompts per category -> server/data/clip_text.json."""
 from __future__ import annotations
 
 import argparse
@@ -17,48 +11,242 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "server" / "data" / "clip_text.json"
+
 PROMPTS = {
-    "plastic_pet": ["a photo of a clear plastic water bottle, waste", "a photo of a crushed PET soda bottle"],
-    "plastic_hdpe": ["a photo of an opaque plastic milk jug", "a photo of a plastic detergent bottle, waste"],
-    "plastic_pvc": ["a photo of a PVC plastic pipe", "a photo of a rigid PVC plastic packaging, waste"],
-    "plastic_ldpe": ["a photo of a thin plastic bag, waste", "a photo of crumpled plastic film"],
-    "plastic_pp": ["a photo of a plastic food container with a lid", "a photo of a plastic bottle cap"],
-    "plastic_ps": ["a photo of white styrofoam packaging", "a photo of a plastic foam cup, waste"],
-    "plastic_other": ["a photo of mixed plastic waste", "a photo of a hard plastic item, waste"],
-    "plastic_unknown": ["a photo of a plastic item, waste", "a photo of plastic packaging, waste"],
-    "paper": ["a photo of old newspaper, waste", "a photo of crumpled paper sheets"],
-    "cardboard": ["a photo of a flattened cardboard box", "a photo of corrugated cardboard, waste"],
-    "carton_beverage": ["a photo of a milk or juice carton, waste", "a photo of a drink carton box"],
-    "glass": ["a photo of an empty glass bottle, waste", "a photo of a glass jar"],
-    "metal_aluminum": ["a photo of a crushed aluminium drink can", "a photo of aluminium foil, waste"],
-    "metal_steel": ["a photo of a steel food tin can, waste", "a photo of a rusty steel can"],
-    "metal_other": ["a photo of scrap metal, waste", "a photo of a metal object, waste"],
-    "organic_food": ["a photo of food scraps, waste", "a photo of fruit and vegetable peels"],
-    "organic_garden": ["a photo of garden waste, leaves and branches", "a photo of cut grass, waste"],
-    "ewaste_small": ["a photo of an old mobile phone", "a photo of a charger and cables, e-waste"],
-    "ewaste_large": ["a photo of a broken television", "a photo of an old washing machine or fridge"],
-    "battery": ["a photo of used batteries", "a photo of a lithium battery pack"],
-    "textile": ["a photo of old clothes, waste", "a photo of used fabric and shoes"],
-    "hazardous_chemical": ["a photo of a paint can or chemical container", "a photo of a pesticide spray bottle"],
-    "medical": ["a photo of used syringes and medical waste", "a photo of pill blister packs and bandages"],
-    "wood": ["a photo of wood planks, waste", "a photo of broken wooden furniture"],
-    "construction": ["a photo of concrete and brick rubble", "a photo of construction debris"],
-    "general_residual": ["a photo of mixed household trash", "a photo of a dirty diaper or unrecyclable waste"],
+    "plastic_pet": [
+        "this is a photo of a clear plastic water bottle",
+        "this is a photo of a crushed transparent plastic soda bottle",
+        "this is a photo of an empty plastic mineral water bottle",
+        "this is a photo of a clear PET plastic beverage bottle",
+        "this is a photo of a plastic juice bottle with a screw cap",
+        "this is a photo of transparent disposable plastic drink bottles",
+    ],
+    "plastic_hdpe": [
+        "this is a photo of an opaque white plastic milk jug",
+        "this is a photo of a plastic laundry detergent bottle with handle",
+        "this is a photo of a plastic shampoo bottle",
+        "this is a photo of a thick colored HDPE plastic bottle for cleaning liquid",
+        "this is a photo of a plastic bleach or soap container",
+        "this is a photo of a rigid opaque plastic gallon jug",
+    ],
+    "plastic_pvc": [
+        "this is a photo of a PVC plastic pipe",
+        "this is a photo of grey or white rigid plumbing plastic tubing",
+        "this is a photo of rigid blister pack PVC plastic packaging",
+        "this is a photo of vinyl PVC plastic flooring or guttering scrap",
+        "this is a photo of a plastic pipe fitting elbow joint",
+        "this is a photo of rigid transparent PVC clamshell packaging",
+    ],
+    "plastic_ldpe": [
+        "this is a photo of a thin crinkly plastic shopping bag",
+        "this is a photo of crumpled clear plastic wrap or film",
+        "this is a photo of a plastic grocery carrier bag",
+        "this is a photo of bubble wrap plastic packaging",
+        "this is a photo of a soft stretch plastic food bag",
+        "this is a photo of a plastic trash bag or polythene film",
+    ],
+    "plastic_pp": [
+        "this is a photo of a plastic food takeaway container with lid",
+        "this is a photo of a plastic yogurt cup or butter tub",
+        "this is a photo of plastic bottle caps",
+        "this is a photo of a plastic drinking straw",
+        "this is a photo of a microwaveable polypropylene food box",
+        "this is a photo of a disposable plastic cup or cutlery",
+    ],
+    "plastic_ps": [
+        "this is a photo of white styrofoam packaging foam",
+        "this is a photo of a polystyrene foam food clamshell container",
+        "this is a photo of a white foam coffee cup",
+        "this is a photo of broken styrofoam insulation blocks",
+        "this is a photo of a foam meat tray",
+        "this is a photo of disposable white foam plates",
+    ],
+    "plastic_other": [
+        "this is a photo of a hard polycarbonate reusable water bottle",
+        "this is a photo of broken hard plastic household items or toys",
+        "this is a photo of mixed multi-layer plastic snack wrapper",
+        "this is a photo of a plastic bucket or crate",
+        "this is a photo of compact discs or acrylic plastic scrap",
+        "this is a photo of shiny foil-lined plastic chip bag",
+    ],
+    "plastic_unknown": [
+        "this is a photo of an unlabeled plastic item",
+        "this is a photo of miscellaneous plastic packaging waste",
+        "this is a photo of a plastic container or jar",
+        "this is a photo of discarded plastic household objects",
+        "this is a photo of generic plastic trash",
+        "this is a photo of broken plastic piece",
+    ],
+    "paper": [
+        "this is a photo of old newspapers",
+        "this is a photo of crumpled white office paper sheets",
+        "this is a photo of magazines and printed paper pages",
+        "this is a photo of paper envelopes and notebooks",
+        "this is a photo of torn brown kraft paper bag",
+        "this is a photo of shredded waste paper",
+    ],
+    "cardboard": [
+        "this is a photo of a flattened brown corrugated cardboard box",
+        "this is a photo of shipping cardboard boxes",
+        "this is a photo of torn corrugated cardboard packaging",
+        "this is a photo of cardboard egg carton or cereal box",
+        "this is a photo of folded brown cardboard",
+        "this is a photo of dry paperboard delivery box",
+    ],
+    "carton_beverage": [
+        "this is a photo of a milk carton tetra pak",
+        "this is a photo of a juice beverage carton box",
+        "this is a photo of an aseptic drink carton with plastic cap",
+        "this is a photo of a liquid food paperboard carton",
+        "this is a photo of an empty milk or cream tetra pak carton",
+        "this is a photo of a rectangular fruit juice carton",
+    ],
+    "glass": [
+        "this is a photo of an empty glass bottle",
+        "this is a photo of a clear or green glass jar",
+        "this is a photo of broken glass shards or bottles",
+        "this is a photo of a glass jam or sauce jar",
+        "this is a photo of a glass beverage bottle",
+        "this is a photo of brown amber glass bottle",
+    ],
+    "metal_aluminum": [
+        "this is a photo of a crushed aluminum soda can",
+        "this is a photo of an empty aluminum beverage can",
+        "this is a photo of crumpled aluminum kitchen foil",
+        "this is a photo of a foil food takeaway tray",
+        "this is a photo of aluminum drink cans",
+        "this is a photo of shiny aluminum aerosol or energy drink can",
+    ],
+    "metal_steel": [
+        "this is a photo of an empty steel tin food can",
+        "this is a photo of a metal soup or vegetable tin can",
+        "this is a photo of a rusty steel metal can",
+        "this is a photo of metal jar lids and bottle caps",
+        "this is a photo of a tin canned food container",
+        "this is a photo of corrugated steel or iron scrap",
+    ],
+    "metal_other": [
+        "this is a photo of scrap metal pieces and pipes",
+        "this is a photo of copper wires or brass metal fittings",
+        "this is a photo of old metal cooking pots and pans",
+        "this is a photo of rusty metal tools nails and screws",
+        "this is a photo of stainless steel cutlery or kitchenware",
+        "this is a photo of assorted metal hardware scrap",
+    ],
+    "organic_food": [
+        "this is a photo of food scraps and vegetable peels",
+        "this is a photo of banana peels and fruit waste",
+        "this is a photo of leftover cooked food waste",
+        "this is a photo of coffee grounds and eggshells",
+        "this is a photo of rotten fruits and kitchen compost",
+        "this is a photo of bread scraps and vegetable trimmings",
+    ],
+    "organic_garden": [
+        "this is a photo of dry fallen tree leaves and garden waste",
+        "this is a photo of cut grass clippings and yard trimmings",
+        "this is a photo of tree branches twigs and prunings",
+        "this is a photo of wilted garden plants and weeds",
+        "this is a photo of palm fronds and hedge clippings",
+        "this is a photo of dead flowers and soil yard debris",
+    ],
+    "ewaste_small": [
+        "this is a photo of an old broken smartphone",
+        "this is a photo of tangled USB charging cables and power adapters",
+        "this is a photo of old computer mouse keyboard or headphones",
+        "this is a photo of a circuit board and electronic gadgets",
+        "this is a photo of a broken remote control or power bank",
+        "this is a photo of small discarded electronics and wires",
+    ],
+    "ewaste_large": [
+        "this is a photo of a broken television or computer monitor",
+        "this is a photo of an old discarded washing machine or refrigerator",
+        "this is a photo of a broken microwave oven or vacuum cleaner",
+        "this is a photo of an old desktop computer tower or printer",
+        "this is a photo of a discarded air conditioner or large appliance",
+        "this is a photo of broken large household electrical appliance",
+    ],
+    "battery": [
+        "this is a photo of used AA and AAA alkaline batteries",
+        "this is a photo of old lithium ion batteries and battery packs",
+        "this is a photo of a discarded 9V battery or button cell",
+        "this is a photo of a swollen phone battery or laptop battery",
+        "this is a photo of an old car lead acid battery",
+        "this is a photo of household dry cell batteries",
+    ],
+    "textile": [
+        "this is a photo of old discarded clothes and shirts",
+        "this is a photo of worn out shoes and sneakers",
+        "this is a photo of torn fabric rags and towels",
+        "this is a photo of a pile of used clothing and jeans",
+        "this is a photo of old bedsheets blankets or curtains",
+        "this is a photo of discarded textile garments",
+    ],
+    "hazardous_chemical": [
+        "this is a photo of an old metal paint can with paint residue",
+        "this is a photo of a pesticide or bleach chemical bottle",
+        "this is a photo of motor oil bottle or chemical solvent container",
+        "this is a photo of aerosol spray paint cans",
+        "this is a photo of hazardous household chemical cleaning bottles",
+        "this is a photo of toxic chemical container with warning label",
+    ],
+    "medical": [
+        "this is a photo of used medical syringes and needles",
+        "this is a photo of empty pill blister packs and medicine bottles",
+        "this is a photo of used disposable surgical face masks and gloves",
+        "this is a photo of medical bandages gauze and pharmacy waste",
+        "this is a photo of expired medication tablets and vials",
+        "this is a photo of clinical medical sharps and waste",
+    ],
+    "wood": [
+        "this is a photo of discarded wooden planks and lumber",
+        "this is a photo of a broken wooden pallet or crate",
+        "this is a photo of broken wooden chair or furniture scrap",
+        "this is a photo of plywood sheets and sawdust timber",
+        "this is a photo of painted or treated scrap wood boards",
+        "this is a photo of wooden sticks and timber waste",
+    ],
+    "construction": [
+        "this is a photo of concrete rubble and broken bricks",
+        "this is a photo of broken ceramic tiles and porcelain",
+        "this is a photo of construction debris cement and stones",
+        "this is a photo of broken drywall gypsum board and mortar",
+        "this is a photo of demolition waste bricks and gravel",
+        "this is a photo of shattered ceramic mug or porcelain plate",
+    ],
+    "general_residual": [
+        "this is a photo of mixed household garbage in a trash bag",
+        "this is a photo of a greasy stained pizza box with food oil",
+        "this is a photo of used baby diapers or sanitary pads",
+        "this is a photo of cigarette butts and ash",
+        "this is a photo of dirty wet tissues paper napkins and dust",
+        "this is a photo of non-recyclable general household trash",
+    ],
 }
 
 
-def encode(session, tok, texts: list[str]) -> np.ndarray:
-    ids = np.asarray([e.ids for e in tok.encode_batch(texts)], dtype=np.int64)
-    out = np.asarray(session.run(None, {session.get_inputs()[0].name: ids})[0], dtype=np.float32)
-    return out / (np.linalg.norm(out, axis=1, keepdims=True) + 1e-12)
+def encode(session, tok, texts: list[str], eos_id: int | None) -> np.ndarray:
+    encs = tok.encode_batch(texts)
+    ids_list = []
+    for e in encs:
+        ids = list(e.ids)
+        if eos_id is not None and eos_id not in ids:
+            # Put eos right before padding if needed
+            pass
+        ids_list.append(ids)
+    arr = np.asarray(ids_list, dtype=np.int64)
+    in_name = session.get_inputs()[0].name
+    outs = session.run(None, {in_name: arr})
+    # Prefer 2D pooled output
+    vec = next((np.asarray(o, dtype=np.float32) for o in outs if np.asarray(o).ndim == 2), np.asarray(outs[0], dtype=np.float32))
+    return vec / (np.linalg.norm(vec, axis=1, keepdims=True) + 1e-12)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--text-model", required=True, type=Path)
     ap.add_argument("--tokenizer", required=True, type=Path)
-    ap.add_argument("--model-name", default="")
-    ap.add_argument("--context", type=int, default=77)
+    ap.add_argument("--model-name", default="onnx-community/siglip2-so400m-patch14-384-ONNX")
+    ap.add_argument("--context", type=int, default=64)
     ap.add_argument("--out", type=Path, default=OUT)
     a = ap.parse_args(argv)
     import onnxruntime as ort
@@ -71,10 +259,12 @@ def main(argv: list[str] | None = None) -> int:
     tok = Tokenizer.from_file(str(a.tokenizer))
     tok.enable_padding(length=a.context)
     tok.enable_truncation(a.context)
+    eos_id = tok.token_to_id("<eos>")
+    print("Tokenizer sample ids:", tok.encode(PROMPTS["plastic_pet"][0]).ids[:16], "eos_id:", eos_id)
     sess = ort.InferenceSession(str(a.text_model), providers=["CPUExecutionProvider"])
     cats = {}
     for cid, texts in sorted(PROMPTS.items()):
-        v = encode(sess, tok, texts).mean(axis=0)
+        v = encode(sess, tok, texts, eos_id).mean(axis=0)
         cats[cid] = [round(float(x), 6) for x in v / (np.linalg.norm(v) + 1e-12)]
     a.out.write_text(json.dumps({"_path": "server/data/clip_text.json", "model": a.model_name,
                                  "categories": cats}) + "\n", "utf-8")

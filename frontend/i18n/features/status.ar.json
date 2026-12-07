@@ -1,0 +1,20 @@
+{
+  "_path": "frontend/i18n/features/status.ar.json",
+  "f.status.button": "حالة النظام",
+  "f.status.title": "حالة محركات التصنيف",
+  "f.status.close": "إغلاق",
+  "f.status.loading": "جارٍ فحص الحالة",
+  "f.status.error": "تعذّر التحقق من حالة الخادم.",
+  "f.status.ok": "النظام يعمل بكفاءة عبر المعالجة المحلية.",
+  "f.status.degraded": "بعض المصادر متوقفة حالياً.",
+  "f.status.state.up": "يعمل",
+  "f.status.state.down": "متوقف",
+  "f.status.state.quota": "استُنفدت الحصة",
+  "f.status.state.disabled": "معطّل",
+  "f.status.state.unknown": "غير معروف",
+  "f.status.src.clip": "محرك الرؤية المحلي الأول",
+  "f.status.src.local_onnx": "محرك الرؤية المحلي الثاني",
+  "f.status.src.azure": "خدمة الرؤية السحابية",
+  "f.status.src.reciclapi": "قاعدة بيانات إعادة التدوير",
+  "f.status.src.llm": "النموذج السحابي الاختياري"
+}

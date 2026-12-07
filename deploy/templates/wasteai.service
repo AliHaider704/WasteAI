@@ -14,8 +14,8 @@ ExecStart=__APP__/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port __PORT_
 Restart=always
 RestartSec=5
 # Estimates, tuned from measurements in A7
-MemoryHigh=350M
-MemoryMax=450M
+MemoryHigh=2000M
+MemoryMax=3000M
 OOMScoreAdjust=0
 NoNewPrivileges=true
 PrivateTmp=true

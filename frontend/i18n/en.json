@@ -101,7 +101,7 @@
   "agreement.partial": "Sources partly agree",
   "agreement.none": "Sources disagree",
   "agreement.single_source": "Only one source answered",
-  "source.local_onnx": "On-device model",
+  "source.local_onnx": "Secondary local vision engine",
   "source.azure": "Cloud vision service",
   "source.reciclapi": "Recycling database",
   "why.used": "used",
@@ -155,5 +155,7 @@
   "batch.start.two": "Analyze 2 photos",
   "batch.start.few": "Analyze {n} photos",
   "batch.start.many": "Analyze {n} photos",
-  "batch.start": "Analyze {n} photos"
+  "batch.start": "Analyze {n} photos",
+  "source.clip": "Primary local vision engine",
+  "why.local_dual": "Analyzed 100% locally by both on-server vision engines."
 }

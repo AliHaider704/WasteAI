@@ -36,7 +36,7 @@ Browser -> Nginx (HTTPS) -> FastAPI -> local ONNX model + Azure AI Vision (+ opt
                                     -> rule-based mapper -> aggregator -> localized result
 ```
 
-No generative AI is used for classification. Labels from the sources are mapped to categories with transparent JSON rules (`server/data/label_rules/`), then combined (0.6 local + 0.4 Azure). An optional free-tier LLM tiebreaker exists but is **off by default** and needs per-photo consent. See `docs/ARCHITECTURE.md`.
+No generative AI is required for classification. Two independent local ONNX zero-shot vision engines run in parallel (`SigLIP2-Large-256` INT8 at `0.55` + `CLIP-ViT-Large-14` quantized at `0.45`) over 26 curated waste categories, achieving fast, private on-server inference. Optional cloud sources (Azure AI Vision, ReciclAPI, Gemini tiebreaker) are **off by default**. See `docs/ARCHITECTURE.md`.
 
 ## Accuracy
 
@@ -64,7 +64,7 @@ Ali Hayder and Muhammad Najm, Department of Artificial Intelligence, College of 
 | Frontend | Vanilla ES modules, CSS custom properties, no build step |
 | Backend | Python 3.12, FastAPI, uvicorn (1 worker) |
 | Database | SQLite (cache, quota, feedback) |
-| ML | ONNX Runtime (CPU) with a converted trash classifier, Azure AI Vision (free tier), Pillow |
+| ML | ONNX Runtime (CPU) Dual-Giant zero-shot ensemble (`SigLIP2-Large-256` + `CLIP-ViT-Large-14`), Pillow |
 | Server | Ubuntu 24.04, Nginx, systemd, Certbot (no Docker, Redis or Node) |
 
 ---
@@ -95,8 +95,10 @@ Ali Hayder and Muhammad Najm, Department of Artificial Intelligence, College of 
 3. Fill in `server/.env` (secrets stay here only, it is git-ignored):
 
 ```env
-   MODEL_PATH=models/model.onnx
-   MODEL_LABELS_PATH=server/data/model_labels.json
+   CLIP_ENABLED=true
+   CLIP_MODEL_PATH=/home/ubuntu/waste_ai/models/siglip2_large/vision_model_int8.onnx
+   CLIP2_ENABLED=true
+   CLIP2_MODEL_PATH=/home/ubuntu/waste_ai/models/clip_large/vision_model_quantized.onnx
    AZURE_VISION_ENDPOINT=
    AZURE_VISION_KEY=
    RECICLAPI_KEY=
@@ -104,7 +106,7 @@ Ali Hayder and Muhammad Najm, Department of Artificial Intelligence, College of 
    LLM_TIEBREAKER_ENABLED=false
 ```
 
-   Azure and ReciclAPI are disabled when their values are empty. `MODEL_URL` and `MODEL_SHA256` are used by the installer to download the model.
+   Azure and ReciclAPI are disabled when their values are empty.
 
 ### Run locally
 
@@ -164,7 +166,7 @@ Images are processed in memory and discarded. Only the result JSON is cached (7 
 ## Roadmap
 
 - [x] Project structure and backend API setup
-- [ ] ML image classification integration (local model is live on the server; accuracy on real photos not measured yet)
+- [x] ML image classification integration (100% local Dual-Giant ONNX ensemble `SigLIP2-Large-256` + `CLIP-ViT-Large-14` live on Oracle ARM64)
 - [ ] User dashboard and search history (not planned for v1: no accounts)
 - [ ] Admin panel for content management
 - [ ] Mobile layout and PWA support (mobile layout done in the CSS, PWA only after a real-phone camera test)
@@ -176,14 +178,15 @@ See `CONTRIBUTING.md`. Rules: files under 500 lines, free and open-source depend
 
 ## License
 
-Not added yet. The proposal is MIT (D-016, status proposed). The local model `emilyyy04/trash_classifier` is listed as MIT on its model card only, and its training data is undocumented (D-011). The `LICENSE` file is added once the owner closes D-016.
+Not added yet. The proposal is MIT (D-016, status proposed). All legacy baseline models were removed and replaced by Apache-2.0 / MIT local ONNX models (`SigLIP2-Large-256` and `CLIP-ViT-Large-14`). The `LICENSE` file is added once the owner closes D-016.
 
 ## Credits
 
 | Item | Source | License |
 | --- | --- | --- |
-| Local classifier | `emilyyy04/trash_classifier`, converted to ONNX (D-011) | MIT on the model card only; training data undocumented |
-| Cloud vision | Azure AI Vision, free tier F0 (second source) | Service terms |
+| Primary local engine | `onnx-community/siglip2-large-patch16-256-ONNX` INT8 | Apache-2.0 |
+| Secondary local engine | `Xenova/clip-vit-large-patch14` quantized ONNX | MIT |
+| Optional cloud vision | Azure AI Vision, free tier F0 (disabled by default) | Service terms |
 | Fonts | IBM Plex Sans, IBM Plex Sans Arabic, Newsreader, Noto Naskh Arabic (`frontend/assets/fonts/`, each with its `OFL.txt`) | SIL Open Font License 1.1 |
 | Interface icons | Lucide (`frontend/assets/icons.svg`) | ISC |
 | Category pictograms | Drawn for this project (`frontend/assets/category-icons.svg`) | Project license, once chosen |

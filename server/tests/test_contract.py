@@ -26,7 +26,7 @@ def test_health():
     r = client.get("/api/v1/health")
     assert r.status_code == 200
     body = r.json()
-    assert body["status"] == "ok" and set(body["sources"]) == {"local_onnx", "azure", "reciclapi", "llm"}
+    assert body["status"] == "ok" and {"local_onnx", "azure", "reciclapi", "llm"} <= set(body["sources"]) <= {"local_onnx", "azure", "reciclapi", "llm", "clip"}
     assert r.headers["x-content-type-options"] == "nosniff"
     assert "camera=(self)" in r.headers["permissions-policy"]
 

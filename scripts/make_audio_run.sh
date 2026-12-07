@@ -1,5 +1,5 @@
-#!/usr/bin/env bash
 # File: scripts/make_audio_run.sh
+#!/usr/bin/env bash
 # One command for the whole audio build: throw-away venv, voices, clips, cleanup. Use: bash scripts/make_audio_run.sh [--only <category_id>]
 set -euo pipefail
 cd "$(dirname "$0")/.."

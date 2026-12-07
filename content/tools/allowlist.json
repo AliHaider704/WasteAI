@@ -13,8 +13,9 @@
     "MB"
   ],
   "brands": [
+    "SigLIP2-Large",
+    "CLIP ViT-Large",
     "Azure AI Vision",
-    "emilyyy04/trash_classifier",
     "ReciclAPI",
     "Gemini"
   ]

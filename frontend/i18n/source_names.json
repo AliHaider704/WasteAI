@@ -1,6 +1,7 @@
 {
   "_path": "frontend/i18n/source_names.json",
-  "local_onnx": "emilyyy04/trash_classifier",
+  "clip": "SigLIP2-Large",
+  "local_onnx": "CLIP ViT-Large",
   "azure": "Azure AI Vision",
   "reciclapi": "ReciclAPI",
   "llm": "Gemini"

@@ -89,7 +89,7 @@ def evidence(masses: dict[str, MapResult], weights: dict[str, float], winner: st
     total_w = sum(weights.get(n, 0.2) for n in masses) or 1.0
     shares = {n: (weights.get(n, 0.2) / total_w) * r.shares().get(winner, 0.0) for n, r in masses.items()}
     whole = sum(shares.values())
-    cloud = sum(v for n, v in shares.items() if n != "local_onnx")
+    cloud = sum(v for n, v in shares.items() if n not in {"local_onnx", "clip"})
     strength = max((r.scores.get(winner, 0.0) for r in masses.values()), default=0.0)
     return {"strength": round(min(1.0, strength), 2),
             "cloud_share": round(cloud / whole, 2) if whole > 0 else 0.0}

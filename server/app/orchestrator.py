@@ -10,7 +10,7 @@ from app.sources.vision_llm import VisionLLM
 from app.sources.vision_reciclapi import VisionReciclAPI
 
 LOG = logging.getLogger("wasteai.health")
-TIMEOUT = 6.0
+TIMEOUT = 15.0
 ALT_SHOWN = 2
 
 
@@ -53,25 +53,44 @@ async def _timed(name: str, src, data: bytes, timings: dict):
 
 
 def _clip_items(p) -> list[dict]:
-    """The clip source answers with category ids: identity mapping (A40)."""
+    """Zero-shot sources answer with category ids directly: identity mapping."""
     return [{"label": lb, "score": round(sc, 4), "mapped": True, "cat": lb} for lb, sc in p[:3]]
 
 
-def _source_items(results, timings: dict) -> list[dict]:
-    return [{"name": n, "ok": ok, "top": _clip_items(p) if n == "clip" else mapper_v2.mark_items(p),
-             "elapsed_ms": timings.get(n)} for n, ok, p in results]
+def _is_identity_source(name: str, local_obj) -> bool:
+    if name == "clip":
+        return True
+    if name == "local_onnx" and local_obj is not None:
+        return local_obj.__class__.__name__ == "VisionClip"
+    return False
 
 
-def _strengths(results, usable) -> dict[str, float] | None:
+def _source_items(results, timings: dict, local_obj=None) -> list[dict]:
+    return [
+        {"name": n, "ok": ok,
+         "top": _clip_items(p) if _is_identity_source(n, local_obj) else mapper_v2.mark_items(p),
+         "elapsed_ms": timings.get(n)}
+        for n, ok, p in results
+    ]
+
+
+def _strengths(results, usable, local_obj=None) -> dict[str, float] | None:
     """Evidence strength per source, needed by WEIGHT_MODE=reliability (A39) and POLICY_V2 (A41)."""
     if weighting.mode() != "reliability" and not policy.enabled():
         return None
-    return {n: mapper_v2.map_labels_v2(p).strength() for n, ok, p in results if ok and n in usable}
+    out = {}
+    for n, ok, p in results:
+        if ok and n in usable:
+            if _is_identity_source(n, local_obj):
+                out[n] = max((sc for _, sc in p), default=0.0)
+            else:
+                out[n] = mapper_v2.map_labels_v2(p).strength()
+    return out
 
 
-def _score(pairs, name: str = "") -> dict[str, float]:
+def _score(pairs, name: str = "", local_obj=None) -> dict[str, float]:
     """Per-source category scores: v2 keeps evidence strength (flag MAPPER_V2), v1 is the old way."""
-    if name == "clip":  # labels are already category ids (identity rule)
+    if _is_identity_source(name, local_obj):
         return {lb: sc for lb, sc in pairs}
     if mapper_v2.v2_enabled():
         return mapper_v2.map_labels_v2(pairs).shares()
@@ -104,35 +123,41 @@ class Orchestrator:
         return getattr(self.local, "health", {}).get("status", "up")
 
     async def startup_selftests(self) -> dict:
-        """Run at startup: real local inference + cheap Azure check; logs source_status."""
+        """Run at startup: real local + clip inference + cheap Azure check; logs source_status."""
         if self.local is not None and hasattr(self.local, "selftest"):
             await asyncio.to_thread(self.local.selftest)
+        if self.clip is not None and hasattr(self.clip, "selftest"):
+            await asyncio.to_thread(self.clip.selftest)
         LOG.info("source_status", extra={"event": "source_status", "source_status": self.statuses()})
         return self.statuses()
 
     async def deep(self) -> dict:
-        """Admin view: re-run the local self-test, hourly real Azure call, quota use."""
+        """Admin view: re-run local + clip self-tests, hourly Azure check if enabled."""
         local = {"status": "down", "reason": "not_loaded"}
         if self.local is not None and hasattr(self.local, "selftest"):
             local = await asyncio.to_thread(self.local.selftest)
-        azure = await self.azure.deep_check()
-        try:
-            from app import quota
-            azure["quota_used"], azure["quota_limit"] = quota.used(), quota.LIMIT
-        except Exception:
-            azure["quota_used"] = None
+        azure = await self.azure.deep_check() if self.azure.enabled else {"status": "disabled"}
+        if self.azure.enabled:
+            try:
+                from app import quota
+                azure["quota_used"], azure["quota_limit"] = quota.used(), quota.LIMIT
+            except Exception:
+                azure["quota_used"] = None
         out = {"local_onnx": local, "azure": azure}
         if self.clip is not None and hasattr(self.clip, "selftest"):
             out["clip"] = await asyncio.to_thread(self.clip.selftest)
         return out
 
     def statuses(self) -> dict:
-        return {
+        out = {
             "local_onnx": self.local_status(),
             "azure": self.azure.status(),
             "reciclapi": "up" if self.recicl.enabled else "disabled",
             "llm": self.llm.status() if self.llm is not None else "disabled",
         }
+        if self.clip is not None:
+            out["clip"] = getattr(self.clip, "health", {}).get("status", "down")
+        return out
 
     def llm_active(self) -> bool:
         return self.llm is not None and bool(self.llm.enabled)
@@ -151,16 +176,15 @@ class Orchestrator:
         cats = catalog.by_id(lang)
         usable = {}
         for name, ok, pairs in results:
-            scores = _score(pairs, name) if ok else {}
+            scores = _score(pairs, name, getattr(self, "local", None)) if ok else {}
             if scores:
                 usable[name] = scores
-        first = aggregator.decide(usable, _strengths(results, usable)) if usable else None
-        # Tiebreaker: flag on + per-photo consent + unclear first pass; never after a hazard.
+        first = aggregator.decide(usable, _strengths(results, usable, getattr(self, "local", None))) if usable else None
         if (allow_cloud_llm and self.llm_active() and not (first and first.hazard)
                 and (first is None or first.status != "ok" or first.agreement == "none")):
             name, ok, pairs = await _timed("llm", self.llm, data, timings)
             results.append((name, ok, pairs))
-            scores = _score(pairs, name) if ok else {}
+            scores = _score(pairs, name, getattr(self, "local", None)) if ok else {}
             if scores:
                 usable[name] = scores
         if not usable:
@@ -172,10 +196,10 @@ class Orchestrator:
                 "agreement": "none",
                 "hazard": False,
                 "guidance": None,
-                "sources": _source_items(results, timings),
+                "sources": _source_items(results, timings, getattr(self, "local", None)),
                 "elapsed_ms": int((time.perf_counter() - t0) * 1000),
             }
-        d = aggregator.decide(usable, _strengths(results, usable))
+        d = aggregator.decide(usable, _strengths(results, usable, getattr(self, "local", None)))
         is_ok = d.status == "ok"
 
         def brief(cid: str, score: float) -> dict:
@@ -186,11 +210,15 @@ class Orchestrator:
         why_id = d.category_id if is_ok else d.hazard_id
         if why_id:
             targets = [why_id]
-            if d.fallback:  # group default: explain through the two ranked categories
+            if d.fallback:
                 targets = [c for c, _ in d.alternatives]
             for name, _ok, pairs in results:
                 for t in targets:
-                    reason += [f"{name}:{lb}>{t}" for lb in mapper.matching_labels(pairs, t)]
+                    if _is_identity_source(name, getattr(self, "local", None)):
+                        if any(lb == t for lb, _ in pairs):
+                            reason.append(f"{name}:{t}>{t}")
+                    else:
+                        reason += [f"{name}:{lb}>{t}" for lb in mapper.matching_labels(pairs, t)]
         if d.fallback:
             reason.append("group_fallback")
         guide_id = d.category_id if is_ok else d.hazard_id
@@ -208,8 +236,9 @@ class Orchestrator:
                         "group": cats.get(d.category_id, {}).get("group", ""),
                         "confidence": round(d.confidence, 2)}
         winner = d.category_id or (d.alternatives[0][0] if d.alternatives else None)
-        masses = {n: mapper_v2.map_labels_v2(p) for n, ok, p in results if ok and n in usable}
-        ev = mapper_v2.evidence(masses, aggregator.weights(), winner)
+        masses = {n: mapper_v2.map_labels_v2(p) for n, ok, p in results
+                  if ok and n in usable and not _is_identity_source(n, getattr(self, "local", None))}
+        ev = mapper_v2.evidence(masses, aggregator.weights(), winner) if masses else None
         out = {
             "request_id": request_id,
             "status": "ok" if is_ok else "uncertain",
@@ -219,7 +248,7 @@ class Orchestrator:
             "hazard": d.hazard,
             "guidance": guidance,
             "reason": reason,
-            "sources": _source_items(results, timings),
+            "sources": _source_items(results, timings, getattr(self, "local", None)),
             "elapsed_ms": int((time.perf_counter() - t0) * 1000),
         }
         if ev:
@@ -227,12 +256,12 @@ class Orchestrator:
         return out
 
 
-def _build_clip():
-    """Optional third source (A40): None unless CLIP_ENABLED=true; a load failure only disables it."""
+def _build_clip(prefix: str = "CLIP", name: str = "clip"):
+    """Load VisionClip for prefix (CLIP or CLIP2); None unless <PREFIX>_ENABLED=true."""
     try:
         from app.sources.vision_clip import VisionClip
 
-        clip = VisionClip.from_env()
+        clip = VisionClip.from_env(prefix=prefix, name=name)
         if clip is not None:
             try:
                 clip.load()
@@ -244,20 +273,9 @@ def _build_clip():
 
 
 def build_orchestrator() -> Orchestrator:
-    local = None
-    try:
-        from app.sources.vision_local import VisionLocal
-
-        local = VisionLocal.from_env()
-        try:
-            local.load()
-        except Exception as exc:
-            local.mark_down("model_file_missing" if "not found" in str(exc)
-                            else f"load_error:{type(exc).__name__}")
-    except Exception:
-        local = None
+    local = _build_clip(prefix="CLIP2", name="local_onnx")
     return Orchestrator(local, VisionAzure.from_env(), VisionReciclAPI.from_env(),
-                        VisionLLM.from_env(), _build_clip())
+                        VisionLLM.from_env(), _build_clip(prefix="CLIP", name="clip"))
 
 
 def get_orchestrator(app) -> Orchestrator:

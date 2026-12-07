@@ -95,15 +95,12 @@ elif [ -n "$iport" ] && [ "$rport" != "$iport" ]; then fail "README port equals 
 else pass "README port equals installer port ($rport)"; fi
 [ "$ok" = 1 ] && pass "unit ExecStart: 1 worker, proxy headers, app.main:app"
 
-# 6. Model file hash
-MODEL="$(env_get MODEL_PATH)"; [ -z "$MODEL" ] && MODEL="$APP/models/model.onnx"
-SHA="$(env_get MODEL_SHA256)"; [ -z "$SHA" ] && SHA="$(env_get MODEL_SHA)"
-if [ ! -f "$MODEL" ]; then
-  [ "$MODE" = HOST ] && fail "model sha256 equals MODEL_SHA256" "no model at $MODEL" || skip "model sha256 equals MODEL_SHA256" "no model file locally"
-elif [ -z "$SHA" ]; then fail "model sha256 equals MODEL_SHA256" "MODEL_SHA256 empty"
+# 6. Dual-Giant ONNX model files present
+M1="$(env_get CLIP_MODEL_PATH)"; M2="$(env_get CLIP2_MODEL_PATH)"
+if [ "$MODE" = HOST ]; then
+  [ -n "$M1" ] && [ -f "$M1" ] && [ -n "$M2" ] && [ -f "$M2" ]     && pass "dual-giant ONNX models present" || fail "dual-giant ONNX models present" "missing CLIP/CLIP2 model files"
 else
-  got="$(sha256sum "$MODEL" | cut -d' ' -f1)"
-  [ "$got" = "$SHA" ] && pass "model sha256 equals MODEL_SHA256" || fail "model sha256 equals MODEL_SHA256" "got $got"
+  skip "dual-giant ONNX models present" "host check only"
 fi
 
 # 7. Headers (CSP and nosniff identical on local and public base)

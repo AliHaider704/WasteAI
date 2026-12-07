@@ -13,7 +13,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_version: str = "1.0.0"
-    model_path: str = ""
     azure_vision_endpoint: str = ""
     azure_vision_key: str = ""
     reciclapi_key: str = ""
@@ -28,6 +27,7 @@ class Settings(BaseSettings):
     w_llm: float = Field(0.3, gt=0, le=1)
     w_clip: float = Field(0.3, gt=0, le=1)  # A40, used only when CLIP_ENABLED=true
     clip_enabled: bool = False
+    clip2_enabled: bool = False
     # Per-client /classify limit per minute (event mode raises it, A34). Default unchanged.
     rate_classify_per_min: int = Field(10, ge=1, le=600)
     max_image_bytes: int = 2 * 1024 * 1024

@@ -60,4 +60,7 @@ def test_evidence_cloud_share():
     ev = mapper_v2.evidence({"local_onnx": local, "azure": cloud},
                             {"local_onnx": 0.6, "azure": 0.4}, "metal_aluminum")
     assert ev == {"strength": 0.9, "cloud_share": 0.4}
+    ev_dual = mapper_v2.evidence({"clip": local, "local_onnx": local},
+                                 {"clip": 0.55, "local_onnx": 0.45}, "metal_aluminum")
+    assert ev_dual == {"strength": 0.9, "cloud_share": 0.0}
     assert mapper_v2.evidence({}, {}, "x") is None

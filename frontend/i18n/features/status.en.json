@@ -1,0 +1,20 @@
+{
+  "_path": "frontend/i18n/features/status.en.json",
+  "f.status.button": "System status",
+  "f.status.title": "Classification engine status",
+  "f.status.close": "Close",
+  "f.status.loading": "Checking status",
+  "f.status.error": "Could not reach the server status.",
+  "f.status.ok": "All local classification engines are online.",
+  "f.status.degraded": "Some classification engines are unavailable.",
+  "f.status.state.up": "Online",
+  "f.status.state.down": "Offline",
+  "f.status.state.quota": "Quota reached",
+  "f.status.state.disabled": "Disabled",
+  "f.status.state.unknown": "Unknown",
+  "f.status.src.clip": "SigLIP2-Large (Primary local)",
+  "f.status.src.local_onnx": "CLIP ViT-Large (Secondary local)",
+  "f.status.src.azure": "Azure AI Vision",
+  "f.status.src.reciclapi": "ReciclAPI",
+  "f.status.src.llm": "Optional Cloud AI"
+}

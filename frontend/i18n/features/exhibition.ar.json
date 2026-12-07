@@ -1,0 +1,6 @@
+{
+  "_path": "frontend/i18n/features/exhibition.ar.json",
+  "f.exhibition.title": "هل ما زلت هنا؟",
+  "f.exhibition.body": "سيتم إعادة ضبط الشاشة للزائر التالي خلال {n} ثانية.",
+  "f.exhibition.keep": "متابعة الجلسة"
+}

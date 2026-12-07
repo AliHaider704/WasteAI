@@ -2,98 +2,98 @@
   "_path": "frontend/data/features.json",
   "features": {
     "facts": {
-      "enabled": false,
+      "enabled": true,
       "module": "facts",
       "trigger": "result",
       "needs": [],
       "playful": false
     },
     "journey": {
-      "enabled": false,
+      "enabled": true,
       "module": "journey",
       "trigger": "result",
       "needs": [],
       "playful": true
     },
     "quiz": {
-      "enabled": false,
+      "enabled": true,
       "module": "quiz",
       "trigger": "home",
       "needs": [],
       "playful": true
     },
     "resin-guide": {
-      "enabled": false,
+      "enabled": true,
       "module": "resin-guide",
       "trigger": "result",
       "needs": [],
       "playful": false
     },
     "checklist": {
-      "enabled": false,
+      "enabled": true,
       "module": "checklist",
       "trigger": "result",
       "needs": [],
       "playful": false
     },
     "mistakes": {
-      "enabled": false,
+      "enabled": true,
       "module": "mistakes",
       "trigger": "result",
       "needs": [],
       "playful": false
     },
     "framing": {
-      "enabled": false,
+      "enabled": true,
       "module": "framing",
       "trigger": "capture",
       "needs": [],
       "playful": false
     },
     "photo-check": {
-      "enabled": false,
+      "enabled": true,
       "module": "photo-check",
       "trigger": "capture",
       "needs": [],
       "playful": false
     },
     "timer": {
-      "enabled": false,
+      "enabled": true,
       "module": "timer",
       "trigger": "capture",
       "needs": [],
       "playful": false
     },
     "torch": {
-      "enabled": false,
+      "enabled": true,
       "module": "torch",
       "trigger": "capture",
       "needs": [],
       "playful": false
     },
     "crop": {
-      "enabled": false,
+      "enabled": true,
       "module": "crop",
       "trigger": "capture",
       "needs": [],
       "playful": false
     },
     "confidence-bar": {
-      "enabled": false,
+      "enabled": true,
       "module": "confidence-bar",
       "trigger": "result",
       "needs": [],
       "playful": false
     },
     "my-bins": {
-      "enabled": false,
+      "enabled": true,
       "module": "my-bins",
       "trigger": "result",
       "needs": [],
       "playful": false
     },
     "share": {
-      "enabled": false,
+      "enabled": true,
       "module": "share",
       "trigger": "result",
       "needs": [],
@@ -107,42 +107,42 @@
       "playful": false
     },
     "two-sources": {
-      "enabled": false,
+      "enabled": true,
       "module": "two-sources",
       "trigger": "result",
       "needs": [],
       "playful": false
     },
     "history": {
-      "enabled": false,
+      "enabled": true,
       "module": "history",
       "trigger": "home",
       "needs": [],
       "playful": false
     },
     "stats": {
-      "enabled": false,
+      "enabled": true,
       "module": "stats",
       "trigger": "home",
       "needs": [],
       "playful": false
     },
     "favorites": {
-      "enabled": false,
+      "enabled": true,
       "module": "favorites",
       "trigger": "browse",
       "needs": [],
       "playful": false
     },
     "delete-data": {
-      "enabled": false,
+      "enabled": true,
       "module": "delete-data",
       "trigger": "footer",
       "needs": [],
       "playful": false
     },
     "badges": {
-      "enabled": false,
+      "enabled": true,
       "module": "badges",
       "trigger": "header",
       "needs": [],
@@ -156,7 +156,7 @@
       "playful": true
     },
     "exhibition": {
-      "enabled": false,
+      "enabled": true,
       "module": "exhibition",
       "trigger": "idle",
       "needs": [],
@@ -170,49 +170,49 @@
       "playful": false
     },
     "transparency": {
-      "enabled": false,
+      "enabled": true,
       "module": "transparency",
       "trigger": "header",
       "needs": [],
       "playful": false
     },
     "status": {
-      "enabled": false,
+      "enabled": true,
       "module": "status",
       "trigger": "footer",
       "needs": [],
       "playful": false
     },
     "easy-read": {
-      "enabled": false,
+      "enabled": true,
       "module": "easy-read",
       "trigger": "header",
       "needs": [],
       "playful": false
     },
     "kids": {
-      "enabled": false,
+      "enabled": true,
       "module": "kids",
       "trigger": "header",
       "needs": [],
       "playful": false
     },
     "ink": {
-      "enabled": false,
+      "enabled": true,
       "module": "ink",
       "trigger": "result",
       "needs": [],
       "playful": true
     },
     "record": {
-      "enabled": false,
+      "enabled": true,
       "module": "record",
       "trigger": "home",
       "needs": [],
       "playful": true
     },
     "time-machine": {
-      "enabled": false,
+      "enabled": true,
       "module": "time-machine",
       "trigger": "result",
       "needs": [],
@@ -226,14 +226,14 @@
       "playful": false
     },
     "guess": {
-      "enabled": false,
+      "enabled": true,
       "module": "guess",
       "trigger": "capture",
       "needs": [],
       "playful": true
     },
     "evaporate": {
-      "enabled": false,
+      "enabled": true,
       "module": "evaporate",
       "trigger": "result",
       "needs": [],
@@ -247,14 +247,14 @@
       "playful": true
     },
     "daily": {
-      "enabled": false,
+      "enabled": true,
       "module": "daily",
       "trigger": "home",
       "needs": [],
       "playful": true
     },
     "_probe": {
-      "enabled": false,
+      "enabled": true,
       "module": "_probe",
       "trigger": "home",
       "needs": [],
@@ -262,7 +262,81 @@
     }
   },
   "profiles": {
-    "public": ["read-aloud", "weekly"],
-    "exhibition": []
+    "public": [
+      "read-aloud",
+      "facts",
+      "journey",
+      "quiz",
+      "resin-guide",
+      "checklist",
+      "mistakes",
+      "framing",
+      "photo-check",
+      "timer",
+      "torch",
+      "crop",
+      "confidence-bar",
+      "my-bins",
+      "share",
+      "two-sources",
+      "history",
+      "stats",
+      "favorites",
+      "delete-data",
+      "badges",
+      "weekly",
+      "exhibition",
+      "transparency",
+      "status",
+      "easy-read",
+      "kids",
+      "ink",
+      "record",
+      "time-machine",
+      "evidence",
+      "guess",
+      "evaporate",
+      "daily",
+      "palette",
+      "conveyor"
+    ],
+    "exhibition": [
+      "facts",
+      "journey",
+      "quiz",
+      "resin-guide",
+      "checklist",
+      "mistakes",
+      "framing",
+      "photo-check",
+      "timer",
+      "torch",
+      "crop",
+      "confidence-bar",
+      "my-bins",
+      "share",
+      "read-aloud",
+      "two-sources",
+      "history",
+      "stats",
+      "favorites",
+      "delete-data",
+      "badges",
+      "weekly",
+      "exhibition",
+      "transparency",
+      "status",
+      "easy-read",
+      "kids",
+      "ink",
+      "record",
+      "time-machine",
+      "evidence",
+      "guess",
+      "evaporate",
+      "daily",
+      "palette",
+      "conveyor"
+    ]
   }
 }

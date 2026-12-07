@@ -1,0 +1,6 @@
+{
+  "_path": "frontend/i18n/features/exhibition.en.json",
+  "f.exhibition.title": "Still there?",
+  "f.exhibition.body": "Resetting the kiosk for the next visitor in {n} s.",
+  "f.exhibition.keep": "Continue session"
+}

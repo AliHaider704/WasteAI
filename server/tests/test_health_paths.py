@@ -12,14 +12,19 @@ from app import quota
 from app.main import app
 from app.orchestrator import AllSourcesFailed, Orchestrator
 from app.sources.vision_azure import VisionAzure
-from app.sources.vision_local import LocalModelError, VisionLocal
+from app.sources.vision_clip import ClipError, VisionClip
 from app.sources.vision_reciclapi import VisionReciclAPI
 
 LABELS = ["a", "b", "c"]
+MAT = np.eye(3, dtype=np.float32)
 
 
 class _In:
     name, shape = "x", [1, 3, 224, 224]
+
+
+class _Out:
+    name, shape = "pooler_output", [1, 3]
 
 
 class _Sess:
@@ -29,17 +34,20 @@ class _Sess:
     def get_inputs(self):
         return [_In()]
 
+    def get_outputs(self):
+        return [_Out()]
+
     def run(self, *_):
         return [np.asarray(self.out, dtype=np.float32)]
 
 
 def _local(out):
-    return VisionLocal(None, LABELS, session=_Sess(out))
+    return VisionClip(None, LABELS, MAT, name="local_onnx", session=_Sess(out))
 
 
 def test_model_missing():
-    m = VisionLocal(None, LABELS)
-    with pytest.raises(LocalModelError):
+    m = VisionClip("/nope/missing.onnx", LABELS, MAT, name="local_onnx")
+    with pytest.raises(ClipError):
         m.load()
     assert m.selftest()["reason"] == "model_not_loaded" and m.health["status"] == "down"
 
@@ -50,12 +58,12 @@ def test_selftest_ok():
 
 
 def test_wrong_output_size():
-    assert _local([[0.5, 0.5]]).selftest()["reason"] == "output_size_mismatch"
+    assert _local([[0.5, 0.5]]).selftest()["reason"].startswith("inference_error:")
 
 
 def test_nan_output():
     h = _local([[0.1, float("nan"), 0.3]]).selftest()
-    assert h["reason"] == "nan_output" and h["status"] == "down"
+    assert h["reason"] == "inference_error:ClipError" and h["status"] == "down"
 
 
 def test_inference_error_has_no_path():
@@ -63,7 +71,7 @@ def test_inference_error_has_no_path():
         def run(self, *_):
             raise RuntimeError("/secret/path")
 
-    h = VisionLocal(None, LABELS, session=Boom(0)).selftest()
+    h = VisionClip(None, LABELS, MAT, name="local_onnx", session=Boom(0)).selftest()
     assert h["reason"] == "inference_error:RuntimeError" and "/" not in h["reason"]
 
 

@@ -129,17 +129,20 @@ setup_env() {
     log "created $f from .env.example (add AZURE_VISION_KEY there if you have one)"
   fi
   chmod 600 "$f"
-  [ -n "$(env_get MODEL_PATH)" ] || env_set MODEL_PATH "$APP/models/model.onnx"
-  [ -n "$(env_get MODEL_LABELS_PATH)" ] || env_set MODEL_LABELS_PATH "$APP/server/data/model_labels.json"
 }
 
 fetch_model() {
+  local c1 c2
+  c1="$(env_get CLIP_MODEL_PATH)"; c2="$(env_get CLIP2_MODEL_PATH)"
+  if [ -n "$c1" ] && [ -f "$c1" ] && [ -n "$c2" ] && [ -f "$c2" ]; then
+    log "dual-giant ONNX models present"; return 0
+  fi
   local url sha path t got
   url="$(env_get MODEL_URL)"; sha="$(env_get MODEL_SHA256)"; path="$(env_get MODEL_PATH)"
-  if [ -f "$path" ] && { [ -z "$sha" ] || [ "$(sha256sum "$path" | cut -d' ' -f1)" = "$sha" ]; }; then
+  if [ -n "$path" ] && [ -f "$path" ] && { [ -z "$sha" ] || [ "$(sha256sum "$path" | cut -d' ' -f1)" = "$sha" ]; }; then
     log "model present"; return 0
   fi
-  if [ -z "$url" ]; then log "WARNING: MODEL_URL empty, local_onnx stays down"; return 0; fi
+  if [ -z "$url" ]; then log "WARNING: ONNX models missing on disk"; return 0; fi
   t="$(mktemp)"
   curl -fL --retry 3 -o "$t" "$url" || { rm -f "$t"; die "model download failed"; }
   got="$(sha256sum "$t" | cut -d' ' -f1)"
