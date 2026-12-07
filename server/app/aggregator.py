@@ -2,6 +2,7 @@
 """Combine per-source category scores into one decision (TECH-SPEC section 5)."""
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 
 from . import policy, weighting
@@ -20,6 +21,7 @@ OK_FULL_MIN = 0.52
 OK_PARTIAL_MIN = 0.55
 SINGLE_OK_MIN = 0.80
 HAZARD_MIN = 0.35
+SINGLE_HAZARD_MIN = 0.85
 ALT_MIN = 0.05
 GROUP_MIN = 0.65  # top-two combined score needed for a group fallback
 FALLBACK_CAP = 0.79  # keeps the UI confidence word at "Medium" (High >= 0.80)
@@ -131,6 +133,9 @@ def agreement_of(scores: dict[str, dict[str, float]]) -> str:
         return "full"
     if len({GROUP_OF.get(t, "other") for t in tops}) == 1:
         return "partial"
+    _, maj_n = Counter(tops).most_common(1)[0]
+    if 2 * maj_n > len(tops):
+        return "partial"
     return "none"
 
 
@@ -154,8 +159,24 @@ def decide(scores: dict[str, dict[str, float]],
     pol = policy.params(OK_MIN, SINGLE_OK_MIN) if policy.enabled() else None
     ok_min, single_min = (pol.ok_min, pol.single_ok_min) if pol else (OK_MIN, SINGLE_OK_MIN)
     hazards = [(c, s) for c, s in ranked if c in HAZARD_IDS and s >= HAZARD_MIN]
-    hazard_id = hazards[0][0] if hazards else None
-    safe_agreement = hazard_id is None or hazard_id == top_id
+    single_pairs = sorted(
+        (
+            (c, s * (strengths.get(src, 1.0) if strengths else 1.0))
+            for src, src_scores in scores.items()
+            for c, s in src_scores.items()
+            if c in HAZARD_IDS and s * (strengths.get(src, 1.0) if strengths else 1.0) >= SINGLE_HAZARD_MIN
+        ),
+        key=lambda kv: (-kv[1], kv[0]),
+    )
+    single_hazards = [c for c, _ in single_pairs]
+    hazard_id = hazards[0][0] if hazards else (single_hazards[0] if single_hazards else None)
+    dissent_hazard = next((c for c in single_hazards if c != top_id), None)
+    safe_agreement = (hazard_id is None or hazard_id == top_id) and dissent_hazard is None
+    if agreement == "partial" and len(scores) >= 3:
+        tops = [_top_id(s) for s in scores.values()]
+        same_group = len({GROUP_OF.get(t, "other") for t in tops}) == 1
+        if not same_group and tops.count(top_id) * 2 <= len(tops):
+            agreement = "none"
     if agreement == "full":
         need = st.ok_full_min if (safe_agreement and not pol) else ok_min
         ok = top_score >= need
@@ -166,7 +187,8 @@ def decide(scores: dict[str, dict[str, float]],
         ok = top_score >= single_min
     else:
         ok = False
-    if pol and not ok and not hazard_id:  # A41: strong cloud, weak local
+    ok = ok and safe_agreement
+    if pol and not ok and not hazard_id and dissent_hazard is None:  # A41: strong cloud, weak local
         cloud_cat = policy.cloud_ok(scores, strengths, pol.s_cloud, HAZARD_IDS, GROUP_OF)
         if cloud_cat:
             ok, top_id, top_score = True, cloud_cat, combined.get(cloud_cat, 0.0)

@@ -13,6 +13,7 @@ from app.sources.vision_reciclapi import VisionReciclAPI
 LOG = logging.getLogger("wasteai.health")
 TIMEOUT = 15.0
 ALT_SHOWN = 2
+REASON_MIN = aggregator.ALT_MIN
 
 
 class AllSourcesFailed(Exception):
@@ -166,7 +167,7 @@ class Orchestrator:
         return self.llm is not None and bool(self.llm.enabled)
 
     def _build_reasons(self, d, is_ok: bool, results, sublabels: dict, lang: str) -> list[str]:
-        """Build human/diagram reasons (sublabels for zero-shot sources, labels for cloud; ok & uncertain)."""
+        """Build filtered diagram reasons (>= REASON_MIN, max ALT_SHOWN per source)."""
         local_obj = getattr(self, "local", None)
         reason: list[str] = []
         targets = [d.category_id] if (is_ok and d.category_id) else []
@@ -182,22 +183,34 @@ class Orchestrator:
         for name, ok, pairs in results:
             if not ok or not pairs:
                 continue
+            kept = sorted(
+                [(lb, sc) for lb, sc in pairs if sc >= REASON_MIN],
+                key=lambda x: x[1],
+                reverse=True,
+            )
+            if not kept:
+                continue
+            src_reasons: list[str] = []
             if _is_identity_source(name, local_obj):
-                matched = False
                 for t in targets:
-                    if any(lb == t for lb, _ in pairs):
+                    if any(lb == t for lb, _ in kept):
                         sub = (sublabels.get(name) or {}).get(t)
                         lbl = sub.get(lkey) if isinstance(sub, dict) else None
-                        reason.append(f"{name}:{lbl or t}>{t}")
-                        matched = True
-                if not matched and not is_ok:
-                    top_lb = pairs[0][0]
+                        src_reasons.append(f"{name}:{lbl or t}>{t}")
+                if not src_reasons and not is_ok:
+                    top_lb = kept[0][0]
                     sub = (sublabels.get(name) or {}).get(top_lb)
                     lbl = sub.get(lkey) if isinstance(sub, dict) else None
-                    reason.append(f"{name}:{lbl or top_lb}>{top_lb}")
+                    src_reasons.append(f"{name}:{lbl or top_lb}>{top_lb}")
             else:
                 for t in targets:
-                    reason += [f"{name}:{lb}>{t}" for lb in mapper.matching_labels(pairs, t)]
+                    for lb in mapper.matching_labels(kept, t):
+                        src_reasons.append(f"{name}:{lb}>{t}")
+                        if len(src_reasons) >= ALT_SHOWN:
+                            break
+                    if len(src_reasons) >= ALT_SHOWN:
+                        break
+            reason.extend(src_reasons[:ALT_SHOWN])
         if d.fallback:
             reason.append("group_fallback")
         return reason

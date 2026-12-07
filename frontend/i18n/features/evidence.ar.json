@@ -8,5 +8,7 @@
  "f.evidence.rule_group": "قاعدة المجموعة",
  "f.evidence.tag_group": "إجابة المجموعة",
  "f.evidence.list_item": "رأى «{label}»، والقاعدة تربطها بالفئة {cat}.",
- "f.evidence.list_group": "لم تحسم تسمية واحدة النتيجة. كانت إجابة المجموعة: {cat}."
+ "f.evidence.list_group": "لم تحسم تسمية واحدة النتيجة. كانت إجابة المجموعة: {cat}.",
+ "f.evidence.hint": "انقر على أي بطاقة أو خط لتتبع مسار التصنيف.",
+ "f.evidence.clear": "إظهار الكل"
 }

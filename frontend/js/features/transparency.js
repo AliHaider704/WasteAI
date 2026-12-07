@@ -20,13 +20,20 @@ export default function init(ctx) {
   document.addEventListener("wasteai:route", (e) => { if (e.detail && e.detail.view === "browse") b.hidden = true; });
   document.addEventListener("wasteai:capture", (e) => { if (e.detail && e.detail.stage === "camera") b.hidden = true; });
 
+  let renderGen = 0;
+
   async function decorate(card, result) {
     if (!card) return;
+    const seq = ++renderGen;
     card.querySelectorAll(".f-details").forEach((n) => n.remove());
     const why = card.querySelector(".result__why") || card;
-    if (!on) return;
+    if (!on) {
+      document.dispatchEvent(new CustomEvent("wasteai:details", { detail: { on: false, card, result } }));
+      return;
+    }
     await loadSourceNames();
-    if (!card.isConnected) return;
+    if (seq !== renderGen || !card.isConnected || !on) return;
+    card.querySelectorAll(".f-details").forEach((n) => n.remove());
     const box = document.createElement("div");
     box.className = "f-details";
     const h = document.createElement("h3");
@@ -59,6 +66,7 @@ export default function init(ctx) {
       box.append(p);
     }
     why.append(box);
+    document.dispatchEvent(new CustomEvent("wasteai:details", { detail: { on: true, card, result } }));
   }
 
   function paint() {

@@ -140,3 +140,59 @@ def test_vision_clip_classify_rich_with_sublabels():
     img = PreparedImage(Image.new("RGB", (32, 32), (0, 0, 0)), "t")
     res, found = asyncio.run(vc.classify_rich(img))
     assert res.ok and found["plastic_pet"]["ar"] == "قارورة ماء"
+
+
+def test_three_source_majority_beats_non_extreme_dissent(monkeypatch):
+    monkeypatch.delenv("POLICY_V2", raising=False)
+    config.get_settings.cache_clear()
+    d = aggregator.decide({
+        "clip": {"glass": 1.0, "medical": 0.0},
+        "azure": {"glass": 0.96, "paper": 0.04},
+        "local_onnx": {"medical": 0.67, "glass": 0.29},
+    })
+    assert d.status == "ok" and d.agreement == "partial" and d.category_id == "glass"
+
+
+def test_single_source_extreme_hazard_forces_uncertain(monkeypatch):
+    monkeypatch.delenv("POLICY_V2", raising=False)
+    config.get_settings.cache_clear()
+    # clip weight 0.3 -> combined medical ~0.21 < HAZARD_MIN; hits SINGLE_HAZARD_MIN only
+    d = aggregator.decide({
+        "local_onnx": {"glass": 0.95, "paper": 0.05},
+        "azure": {"glass": 0.95, "paper": 0.05},
+        "clip": {"medical": 0.90, "glass": 0.10},
+    })
+    assert d.status == "uncertain" and d.hazard is True and d.hazard_id == "medical"
+
+
+def test_minority_cannot_ride_other_majority_partial_threshold(monkeypatch):
+    monkeypatch.delenv("POLICY_V2", raising=False)
+    config.get_settings.cache_clear()
+    # clip + azure top glass (2-of-3), while heavy local_onnx tops paper with combined paper < OK_MIN (0.65)
+    d = aggregator.decide({
+        "clip": {"glass": 0.70, "paper": 0.30},
+        "azure": {"glass": 0.70, "paper": 0.30},
+        "local_onnx": {"paper": 0.90, "glass": 0.10},
+    })
+    assert d.status == "uncertain" and d.agreement == "none"
+
+
+def test_build_reasons_filters_low_scores_and_caps_per_source():
+    orch = Orchestrator(_Off(), _Off(), _Off())
+    d = aggregator.Decision(
+        status="ok",
+        agreement="partial",
+        category_id="glass",
+        confidence=0.76,
+        alternatives=[("glass", 0.76)],
+        hazard=False,
+        hazard_id=None,
+        fallback=False,
+    )
+    results = [
+        ("clip", True, [("glass", 0.99), ("medical", 0.01)]),
+        ("azure", True, [("glass", 0.96), ("jar", 0.90), ("bottle", 0.85), ("dust", 0.01)]),
+    ]
+    reasons = orch._build_reasons(d, True, results, {}, "ar")
+    assert all("dust" not in r and "medical" not in r for r in reasons)
+    assert sum(1 for r in reasons if r.startswith("azure:")) <= 2

@@ -8,5 +8,7 @@
  "f.evidence.rule_group": "Group rule",
  "f.evidence.tag_group": "group answer",
  "f.evidence.list_item": "saw “{label}”, and the rule maps it to {cat}.",
- "f.evidence.list_group": "No single label decided this. The group answer was {cat}."
+ "f.evidence.list_group": "No single label decided this. The group answer was {cat}.",
+ "f.evidence.hint": "Click any card or line to inspect that path.",
+ "f.evidence.clear": "Show all"
 }
