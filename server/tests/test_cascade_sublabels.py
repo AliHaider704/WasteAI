@@ -8,7 +8,8 @@ from PIL import Image
 from app import aggregator, config, mapper
 from app.imaging import PreparedImage
 from app.orchestrator import Orchestrator
-from app.sources.vision_clip import VisionClip, match_sublabels
+from app.sources import vision_azure
+from app.sources.vision_clip import VisionClip, match_sublabels, zero_shot_hybrid
 
 
 def test_agreement_aware_thresholds(monkeypatch):
@@ -237,3 +238,34 @@ def test_weak_two_of_three_majority_stays_uncertain(monkeypatch):
 def test_organic_food_maps_baked_goods_and_loaf():
     mapped = mapper.map_labels([("baked goods", 0.99), ("loaf", 0.95), ("bread", 0.99)])
     assert mapped.get("organic_food", 0) == 1.0
+
+
+def test_zero_shot_hybrid_blends_sublabels_and_falls_back():
+    ids = ["glass", "medical"]
+    mat = np.asarray([[1.0, 0.0], [0.0, 0.2]], dtype=np.float32)
+    subs = [{"id": "m1", "cat": "medical", "ar": "كمامة", "en": "surgical mask"}]
+    sub_mat = np.asarray([[0.0, 1.0]], dtype=np.float32)
+    emb = np.asarray([0.2, 0.98], dtype=np.float32)
+    top = zero_shot_hybrid(emb, ids, mat, subs, sub_mat, temperature=10.0, alpha=0.5)
+    assert top[0]["label"] == "medical"
+    fb = zero_shot_hybrid(emb, ids, mat, [], None, temperature=10.0, alpha=0.5)
+    assert fb[0]["label"] in ids
+
+
+def test_azure_top_labels_case_insensitive_dedup():
+    body = {
+        "tagsResult": {"values": [
+            {"name": "bottle", "confidence": 0.85},
+            {"name": "blue", "confidence": 0.99},
+        ]},
+        "objectsResult": {"values": [{"tags": [{"name": "Bottle", "confidence": 0.91}]}]},
+    }
+    top = vision_azure.top_labels(body)
+    assert top == [{"label": "bottle", "score": 0.91}]
+
+
+def test_new_paper_and_plastics_rules():
+    paper_scores = mapper.map_labels([("paper product", 0.93), ("post-it note", 0.92)])
+    assert max(paper_scores, key=paper_scores.get) == "paper"
+    hdpe_scores = mapper.map_labels([("laundry supply", 0.85), ("household supply", 0.96)])
+    assert max(hdpe_scores, key=hdpe_scores.get) == "plastic_hdpe"

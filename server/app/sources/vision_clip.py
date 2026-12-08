@@ -20,6 +20,7 @@ _SIGLIP_STD = np.array([0.5, 0.5, 0.5], dtype=np.float32)
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 DEFAULT_TEXT_PATH = DATA_DIR / "clip_text.json"
 DEFAULT_SUBLABELS_META = DATA_DIR / "sublabels.json"
+DEFAULT_SUBLABEL_ALPHA = 0.60
 
 
 class ClipError(Exception):
@@ -70,6 +71,49 @@ def zero_shot(embedding: np.ndarray, ids: list[str], mat: np.ndarray,
     return [{"label": ids[i], "score": round(float(p[i]), 4)} for i in idx]
 
 
+def zero_shot_hybrid(
+    embedding: np.ndarray,
+    ids: list[str],
+    mat: np.ndarray,
+    sub_items: list[dict],
+    sub_mat: np.ndarray | None,
+    temperature: float = 100.0,
+    alpha: float = DEFAULT_SUBLABEL_ALPHA,
+    k: int = 5,
+) -> list[dict]:
+    """Blend category centroid cosine similarity with max per-category sublabel similarity."""
+    if not sub_items or sub_mat is None or alpha >= 1.0:
+        return zero_shot(embedding, ids, mat, temperature, k)
+    e = np.asarray(embedding, dtype=np.float32).reshape(-1)
+    if not np.isfinite(e).all():
+        raise ClipError("nan_output")
+    if e.shape[0] != sub_mat.shape[1]:
+        return zero_shot(embedding, ids, mat, temperature, k)
+    e = e / (np.linalg.norm(e) + 1e-12)
+    c_sims = mat @ e
+    s_sims = sub_mat @ e
+    cat_sub: dict[str, float] = {}
+    for i, it in enumerate(sub_items):
+        cat = it["cat"]
+        sc = float(s_sims[i])
+        if cat not in cat_sub or sc > cat_sub[cat]:
+            cat_sub[cat] = sc
+    blended = np.array(
+        [
+            (alpha * float(c_sims[i]) + (1.0 - alpha) * cat_sub[ids[i]])
+            if ids[i] in cat_sub
+            else float(c_sims[i])
+            for i in range(len(ids))
+        ],
+        dtype=np.float32,
+    )
+    logits = temperature * blended
+    p = np.exp(logits - logits.max())
+    p /= p.sum()
+    idx = np.argsort(p)[::-1][: min(k, len(ids))]
+    return [{"label": ids[i], "score": round(float(p[i]), 4)} for i in idx]
+
+
 def match_sublabels(embedding: np.ndarray, items: list[dict], mat: np.ndarray | None,
                     target_cats: set[str] | None = None) -> dict[str, dict]:
     """Best granular sub-label per category in <2ms dot product on the already computed image vector."""
@@ -95,7 +139,8 @@ class VisionClip(Source):
     def __init__(self, model_path: str | None, ids: list[str], mat: np.ndarray,
                  size: int = 224, norm: str = "clip", temperature: float = 100.0,
                  threads: int = 2, name: str = "clip", session=None,
-                 sub_items: list[dict] | None = None, sub_mat: np.ndarray | None = None) -> None:
+                 sub_items: list[dict] | None = None, sub_mat: np.ndarray | None = None,
+                 sublabel_alpha: float = DEFAULT_SUBLABEL_ALPHA) -> None:
         self.name = name
         self.model_path, self.ids, self.mat = model_path, ids, mat
         self.size, self.norm = int(size), norm.strip().lower()
@@ -105,6 +150,7 @@ class VisionClip(Source):
         self._output_name = ""
         self._sub_items = sub_items or []
         self._sub_mat = sub_mat
+        self.sublabel_alpha = float(sublabel_alpha)
         mean_std = (_SIGLIP_MEAN, _SIGLIP_STD) if self.norm == "siglip" else (_CLIP_MEAN, _CLIP_STD)
         self._mean, self._std = mean_std
         self.health = {"status": "down", "reason": "not_loaded", "checked_at": None, "latency_ms": None}
@@ -132,6 +178,7 @@ class VisionClip(Source):
             name=name,
             sub_items=sub_items,
             sub_mat=sub_mat,
+            sublabel_alpha=float(os.getenv(f"{prefix}_SUBLABEL_ALPHA", str(DEFAULT_SUBLABEL_ALPHA))),
         )
 
     @property
@@ -179,11 +226,17 @@ class VisionClip(Source):
         return np.asarray(self._session.run(out_names, {self._input_name: self._preprocess(prepared)})[0])
 
     def _infer(self, prepared: PreparedImage) -> list[dict]:
-        return zero_shot(self._embed(prepared), self.ids, self.mat, self.temperature)
+        return zero_shot_hybrid(
+            self._embed(prepared), self.ids, self.mat,
+            self._sub_items, self._sub_mat, self.temperature, self.sublabel_alpha,
+        )
 
     def _infer_with_sublabels(self, prepared: PreparedImage) -> tuple[list[dict], dict[str, dict]]:
         emb = self._embed(prepared)
-        top = zero_shot(emb, self.ids, self.mat, self.temperature)
+        top = zero_shot_hybrid(
+            emb, self.ids, self.mat,
+            self._sub_items, self._sub_mat, self.temperature, self.sublabel_alpha,
+        )
         subs = match_sublabels(emb, self._sub_items, self._sub_mat, {t["label"] for t in top})
         return top, subs
 

@@ -3,6 +3,8 @@
  "stop": [
   "indoor", "outdoor", "table", "floor", "wall", "text", "design", "no person",
   "person", "human face", "ceiling", "furniture", "room", "building", "sky",
-  "ground", "surface", "close-up", "still life", "wood grain", "plant"
+  "ground", "surface", "close-up", "still life", "wood grain", "plant",
+  "bathroom", "kitchen", "blue", "white", "black", "red", "green", "yellow",
+  "brown", "grey", "beige", "accessory", "rectangle", "beach"
  ]
 }

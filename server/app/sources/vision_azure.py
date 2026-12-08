@@ -37,10 +37,10 @@ def top_labels(body: dict, limit: int = 10) -> list[dict]:
     scores: dict[str, float] = {}
 
     def add(t: dict) -> None:
-        name = str(t["name"])
-        if name.strip().lower() in stop:
+        key = str(t["name"]).strip().lower()
+        if not key or key in stop:
             return
-        scores[name] = max(scores.get(name, 0.0), float(t["confidence"]))
+        scores[key] = max(scores.get(key, 0.0), float(t["confidence"]))
 
     for t in (body.get("tagsResult") or {}).get("values", []):
         add(t)

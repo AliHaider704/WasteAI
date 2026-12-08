@@ -486,5 +486,6 @@
  "yellow": "yellow",
  "baked goods": "baked goods", "bakery": "bakery", "biscuit": "biscuit", "cake": "cake", "cheese": "cheese", "chicken": "chicken",
  "cookie": "cookie", "cuisine": "cuisine", "dish": "dish", "donut": "donut", "loaf": "loaf", "pasta": "pasta",
- "pastry": "pastry", "pizza": "pizza", "rice": "rice", "salad": "salad", "toast": "toast"
+ "pastry": "pastry", "pizza": "pizza", "rice": "rice", "salad": "salad", "toast": "toast",
+ "detergent": "detergent", "laundry detergent": "laundry detergent", "laundry supply": "laundry supply", "stationery": "stationery", "sticky note": "sticky note", "beach": "beach", "black": "black", "kitchen": "kitchen"
 }
