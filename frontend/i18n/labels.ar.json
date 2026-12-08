@@ -487,5 +487,6 @@
  "baked goods": "مخبوزات", "bakery": "مخبوزات", "biscuit": "بسكويت", "cake": "كعك", "cheese": "جبن", "chicken": "دجاج",
  "cookie": "بسكويت محلى", "cuisine": "طعام مطبوخ", "dish": "طبق طعام", "donut": "دونات", "loaf": "رغيف خبز", "pasta": "معكرونة",
  "pastry": "معجنات", "pizza": "بيتزا", "rice": "أرز", "salad": "سلطة", "toast": "خبز محمص",
- "detergent": "منظف", "laundry detergent": "منظف غسيل", "laundry supply": "مستلزمات غسيل", "stationery": "قرطاسية", "sticky note": "ورقة ملاحظات لاصقة", "beach": "شاطئ", "black": "أسود", "kitchen": "مطبخ"
+ "detergent": "منظف", "laundry detergent": "منظف غسيل", "laundry supply": "مستلزمات غسيل", "stationery": "قرطاسية", "sticky note": "ورقة ملاحظات لاصقة", "beach": "شاطئ", "black": "أسود", "kitchen": "مطبخ",
+ "black mask": "كمامة سوداء", "disposable mask": "كمامة للاستخدام الواحد", "hypodermic needle": "إبرة حقن طبية", "injection needle": "إبرة حقن", "medical mask": "كمامة طبية"
 }

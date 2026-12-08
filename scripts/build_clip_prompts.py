@@ -190,12 +190,12 @@ PROMPTS = {
         "this is a photo of toxic chemical container with warning label",
     ],
     "medical": [
-        "this is a photo of used medical syringes and needles",
-        "this is a photo of empty pill blister packs and medicine bottles",
-        "this is a photo of used disposable surgical face masks and gloves",
-        "this is a photo of medical bandages gauze and pharmacy waste",
-        "this is a photo of expired medication tablets and vials",
-        "this is a photo of clinical medical sharps and waste",
+        "this is a photo of a black or blue disposable surgical face mask with ear loops",
+        "this is a photo of the white inside of a black or blue disposable face mask",
+        "this is a photo of a clear plastic disposable medical syringe and hypodermic needle",
+        "this is a photo of used medical syringes, needles, and injection supplies",
+        "this is a photo of empty pill blister packs, medicine vials, and pharmacy waste",
+        "this is a photo of medical bandages, gauze, and clinical sharps waste",
     ],
     "wood": [
         "this is a photo of discarded wooden planks and lumber",
