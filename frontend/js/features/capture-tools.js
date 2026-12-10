@@ -6,15 +6,14 @@ const SVG = "http://www.w3.org/2000/svg";
 
 export const panel = () => document.querySelector(".capture");
 
-/** Inline SVG icon from path data; decorative (the button carries the name). */
-export function icon(d) {
+/** Sprite icon from IBM Carbon icons.svg; decorative (the button carries the name). */
+export function icon(name) {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("class", "ct-icon");
   svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", d);
-  svg.append(path);
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", `assets/icons.svg#${name}`);
+  svg.append(use);
   return svg;
 }
 

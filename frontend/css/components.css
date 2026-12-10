@@ -1,7 +1,6 @@
 /* File: frontend/css/components.css */
 /* Every interactive control is at least 48px tall/wide. Colors fall back if a token is missing. */
 .icon { inline-size: 1.5rem; block-size: 1.5rem; flex: none; fill: currentColor; stroke: none; }
-.card__icon, .result__icon, .bininfo__cat-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
 
 .brand { font-weight: 600; font-size: 1.25rem; color: inherit; text-decoration: none; min-block-size: 3rem; display: inline-flex; align-items: center; }
 

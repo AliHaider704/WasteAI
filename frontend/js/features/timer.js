@@ -19,7 +19,7 @@ export default function init(ctx) {
   btn.type = "button";
   const num = document.createElement("span");
   num.className = "ct-num";
-  btn.append(icon("M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 9v4l3 2M9 2h6"), num);
+  btn.append(icon("timer"), num);
   const count = document.createElement("p");
   count.className = "ct-count";
   count.setAttribute("aria-hidden", "true"); // the live region speaks; the digit is only for the eyes

@@ -24,7 +24,7 @@ export default function init(ctx) {
 
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.append(icon("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"));
+  btn.append(icon("framing"));
   btn.addEventListener("click", () => {
     on = !on;
     ctx.store.set(KEY, on);

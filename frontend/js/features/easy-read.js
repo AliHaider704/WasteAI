@@ -16,15 +16,10 @@ export default function init(ctx) {
   // Three reading lines: the mode is about line length and spacing.
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("class", "icon");
-  svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(NS, "path");
-  path.setAttribute("d", "M4 6h16M4 12h16M4 18h10");
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2");
-  path.setAttribute("stroke-linecap", "square");
-  svg.append(path);
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", "assets/icons.svg#easy-read");
+  svg.append(use);
   const label = document.createElement("span");
   label.className = "menu-item__label";
   b.append(svg, label);

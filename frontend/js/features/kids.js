@@ -17,15 +17,10 @@ export default function init(ctx) {
   // An open book: the mode is about simple reading and learning.
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("class", "icon");
-  svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(NS, "path");
-  path.setAttribute("d", "M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3Z");
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2");
-  path.setAttribute("stroke-linejoin", "miter");
-  svg.append(path);
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", "assets/icons.svg#kids");
+  svg.append(use);
   const label = document.createElement("span");
   label.className = "menu-item__label";
   b.append(svg, label);

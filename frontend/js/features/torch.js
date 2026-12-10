@@ -11,11 +11,11 @@ export default function init(ctx) {
   const torch = document.createElement("button");
   torch.type = "button";
   torch.hidden = true;
-  torch.append(icon("M13 2 4 14h7l-1 8 9-12h-7l1-8Z"));
+  torch.append(icon("torch"));
   const flip = document.createElement("button");
   flip.type = "button";
   flip.hidden = true;
-  flip.append(icon("M4 8h12l-3-3M20 16H8l3 3"));
+  flip.append(icon("flip"));
 
   const track = () => {
     const cam = activeCamera();
