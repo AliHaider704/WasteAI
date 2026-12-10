@@ -6,10 +6,12 @@ if (header) {
   let ticking = false;
   const update = () => {
     const y = Math.max(window.scrollY, 0);
+    const h = header.offsetHeight;
+    const menuOpen = Boolean(document.querySelector("#tools-menu:not([hidden])"));
     const delta = y - lastY;
     header.classList.toggle("is-scrolled", y > 4);
-    if (y <= 8 || delta < -6) header.classList.remove("is-hidden");
-    else if (delta > 6 && y > header.offsetHeight) header.classList.add("is-hidden");
+    if (menuOpen || y <= 8 || delta < -6) header.classList.remove("is-hidden");
+    else if (delta > 6 && y > h) header.classList.add("is-hidden");
     if (Math.abs(delta) > 6 || y <= 8) lastY = y;
     ticking = false;
   };

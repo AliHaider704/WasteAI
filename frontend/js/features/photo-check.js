@@ -51,7 +51,8 @@ export default async function init(ctx) {
   tip.className = "pc-tip";
   tip.setAttribute("role", "status"); // one announcement per change
   tip.hidden = true;
-  host.insertBefore(tip, host.querySelector(".actions") || null);
+  const actions = host.querySelector(".actions");
+  (actions && actions.parentNode ? actions.parentNode : host).insertBefore(tip, actions || null);
 
   let run = 0;
   const clear = () => {
@@ -60,8 +61,7 @@ export default async function init(ctx) {
     tip.textContent = "";
   };
 
-  ctx.on("wasteai:capture", async (e) => {
-    const d = e.detail || {};
+  async function checkReady(d) {
     if (d.stage !== "ready") return clear();
     const mine = ++run;
     tip.hidden = true;
@@ -76,5 +76,7 @@ export default async function init(ctx) {
       tip.textContent = text;
       tip.hidden = false;
     } catch (_) { /* a failed check shows nothing */ }
-  });
+  }
+  ctx.on("wasteai:capture", (e) => checkReady(e.detail || {}));
+  if (host._readyDetail) checkReady({ stage: "ready", ...host._readyDetail });
 }

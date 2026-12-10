@@ -16,7 +16,7 @@ const GROUP_KEY = {
 };
 
 export default function init(ctx) {
-  const host = slotEl(ctx, "home");
+  const host = slotEl(ctx, "home-tools") || slotEl(ctx, "home");
   if (!host) return;
   const c = card(host, "f-weekly");
 

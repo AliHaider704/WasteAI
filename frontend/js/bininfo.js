@@ -10,6 +10,7 @@ const NS = "http://www.w3.org/2000/svg";
 const cache = {};
 let dialog = null;
 let openBin = null;
+let lastOpener = null;
 let token = 0;
 
 async function loadBins(lang) {
@@ -67,6 +68,8 @@ function ensureDialog() {
   });
   dialog.addEventListener("close", () => {
     openBin = null;
+    if (lastOpener && lastOpener.isConnected) lastOpener.focus();
+    lastOpener = null;
   });
   document.body.append(dialog);
   return dialog;
@@ -147,11 +150,13 @@ async function render(bin) {
   done.addEventListener("click", () => root.close());
   body.append(done);
   root.append(body);
+  close.focus();
 }
 
-export async function showBin(bin) {
+export async function showBin(bin, opener) {
   await whenReady();
   openBin = bin;
+  lastOpener = opener || document.activeElement;
   const root = ensureDialog();
   if (!root.open) root.showModal();
   try {
@@ -163,7 +168,7 @@ export async function showBin(bin) {
 
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-bin-info]");
-  if (btn) showBin(btn.dataset.binInfo);
+  if (btn) showBin(btn.dataset.binInfo, btn);
 });
 
 // Language switch while the dialog is open: redraw it in the new language.

@@ -24,7 +24,7 @@ export default function init(ctx) {
   actions.className = "f-ex-actions";
   actions.append(keep);
   dialog.append(title, body, actions);
-  (ctx.slot("footer") || document.body).append(dialog);
+  document.body.append(dialog);
 
   let touched = false;
   let idleTimer = 0;

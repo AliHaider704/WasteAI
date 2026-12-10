@@ -2,6 +2,7 @@
 import { catalog, plain, lang, slotEl, resultOf, when, confirmDialog, card } from "./personal-data.js";
 
 const MAX = 10;
+export const styles = "personal";
 
 export default function init(ctx) {
   const host = slotEl(ctx, "browse");

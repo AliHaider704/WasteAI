@@ -88,7 +88,7 @@
     "my-bins": {
       "enabled": true,
       "module": "my-bins",
-      "trigger": "result",
+      "trigger": "header",
       "needs": [],
       "playful": false
     },
@@ -130,7 +130,7 @@
     "favorites": {
       "enabled": true,
       "module": "favorites",
-      "trigger": "browse",
+      "trigger": ["result", "browse"],
       "needs": [],
       "playful": false
     },
@@ -144,7 +144,7 @@
     "badges": {
       "enabled": true,
       "module": "badges",
-      "trigger": "header",
+      "trigger": "result",
       "needs": [],
       "playful": true
     },
@@ -172,7 +172,7 @@
     "transparency": {
       "enabled": true,
       "module": "transparency",
-      "trigger": "header",
+      "trigger": "result",
       "needs": [],
       "playful": false
     },
@@ -254,7 +254,7 @@
       "playful": true
     },
     "_probe": {
-      "enabled": true,
+      "enabled": false,
       "module": "_probe",
       "trigger": "home",
       "needs": [],
@@ -285,7 +285,6 @@
       "delete-data",
       "badges",
       "weekly",
-      "exhibition",
       "transparency",
       "status",
       "easy-read",
@@ -301,6 +300,7 @@
       "conveyor"
     ],
     "exhibition": [
+      "exhibition",
       "facts",
       "journey",
       "quiz",
@@ -323,7 +323,6 @@
       "delete-data",
       "badges",
       "weekly",
-      "exhibition",
       "transparency",
       "status",
       "easy-read",

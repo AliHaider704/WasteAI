@@ -7,8 +7,7 @@ const BINS = ["blue", "green", "yellow", "red", "black", "brown", "grey", "speci
 
 export default function init(ctx) {
   const { t, store } = ctx;
-  if (document.documentElement.dataset.kids === "on") return;
-  const host = ctx.slot("result");
+  const host = ctx.slot("menu-tools") || ctx.slot("result");
   if (!host) return;
   let names = store.get("my-bins", {}) || {};
 
@@ -20,12 +19,14 @@ export default function init(ctx) {
 
   const dlg = document.createElement("dialog");
   dlg.className = "f-dialog";
+  dlg.setAttribute("aria-labelledby", "f-mybins-title");
   document.body.append(dlg);
   let confirming = false;
 
   function mark(card) {
     if (!card) return;
     card.querySelectorAll(".f-mybin").forEach((n) => n.remove());
+    if (document.documentElement.dataset.kids === "on") return;
     const chip = card.querySelector(".result__stamp .bin");
     const text = chip && names[chip.dataset.binInfo];
     if (!text) return;
@@ -48,6 +49,7 @@ export default function init(ctx) {
     open.textContent = t("f.my-bins.open");
     dlg.replaceChildren();
     const title = document.createElement("h2");
+    title.id = "f-mybins-title";
     title.textContent = t("f.my-bins.title");
     dlg.append(title);
     const actions = document.createElement("div");

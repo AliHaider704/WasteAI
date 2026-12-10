@@ -1,5 +1,13 @@
-/* File: frontend/css/features/crop.css. touch-action: none only on the crop box and its handles. */
-.cr-wrap { position: relative; }
+/* File: frontend/css/features/crop.css */
+/* touch-action: none only on the crop box and its handles. */
+.cr-wrap {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  overflow: visible;
+  border-radius: var(--radius-sm);
+}
 .cr-box {
   position: absolute;
   box-sizing: border-box;
@@ -23,7 +31,7 @@
 }
 .cr-nw { inset-block-start: -0.875rem; left: -0.875rem; cursor: nwse-resize; }
 .cr-ne { inset-block-start: -0.875rem; right: -0.875rem; cursor: nesw-resize; }
-.cr-sw { bottom: -0.875rem; left: -0.875rem; cursor: nesw-resize; }
-.cr-se { bottom: -0.875rem; right: -0.875rem; cursor: nwse-resize; }
+.cr-sw { inset-block-end: -0.875rem; left: -0.875rem; cursor: nesw-resize; }
+.cr-se { inset-block-end: -0.875rem; right: -0.875rem; cursor: nwse-resize; }
 .cr-tools { display: flex; flex-wrap: wrap; gap: var(--space-1); justify-content: center; margin-block: var(--space-1); }
 .cr-tools .btn { touch-action: manipulation; }

@@ -80,11 +80,12 @@
 /* Reset */
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-block-start: 4.5rem; }
 img, svg, video, canvas { display: block; max-inline-size: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :where(ul, ol) { padding-inline-start: var(--space-3); }
+[hidden] { display: none !important; }
 
 /* Document */
 body {

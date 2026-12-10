@@ -51,11 +51,15 @@ def themes(css):
 def main():
     tokens = (CSS / "tokens.css").read_text(encoding="utf-8")
     defined = set(re.findall(r"(--[\w-]+)\s*:", tokens))
+    token_prefix = re.compile(r"var\((--(?:color|fs|fw|lh|space|radius|font|bin|shadow|dur|ease|target|container|focus|frame)-[\w-]+)")
     bad = []
-    for f in sorted(CSS.glob("*.css")):
-        for m in re.finditer(r"var\((--[\w-]+)", f.read_text(encoding="utf-8")):
-            if m.group(1) not in defined:
-                bad.append((f.name, m.group(1)))
+    for f in sorted(CSS.rglob("*.css")):
+        rel_name = f.relative_to(CSS).as_posix()
+        text = f.read_text(encoding="utf-8")
+        local_defs = set(re.findall(r"(--[\w-]+)\s*:", text))
+        for m in token_prefix.finditer(text):
+            if m.group(1) not in defined and m.group(1) not in local_defs:
+                bad.append((rel_name, m.group(1)))
     for f, n in sorted(set(bad)):
         print(f"UNDEFINED  {f}: {n}")
 

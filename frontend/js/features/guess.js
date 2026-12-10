@@ -14,13 +14,14 @@ export default async function init(ctx) {
   function clear() { guess = null; panel?.remove(); panel = null; }
 
   function open() {
-    const host = slotEl(ctx, "capture");
+    const host = document.querySelector(".capture__bottom") || slotEl(ctx, "capture");
     if (!host || panel) return;
-    panel = document.createElement("fieldset");
-    panel.className = "f-guess";
-    const lg = document.createElement("legend");
-    lg.textContent = ctx.t("f.guess.ask");
-    panel.append(lg);
+    panel = document.createElement("details");
+    panel.className = "f-guess-wrap";
+    const sum = document.createElement("summary");
+    sum.textContent = ctx.t("f.guess.ask");
+    const fs = document.createElement("fieldset");
+    fs.className = "f-guess";
     GROUPS.forEach((g) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -29,11 +30,13 @@ export default async function init(ctx) {
       b.textContent = ctx.t(gKey(g));
       b.addEventListener("click", () => {
         guess = guess === g ? null : g;
-        panel.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b && guess === g)));
+        fs.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b && guess === g)));
       });
-      panel.append(b);
+      fs.append(b);
     });
-    host.append(panel);
+    panel.append(sum, fs);
+    const actions = host.querySelector(".actions");
+    host.insertBefore(panel, actions || null);
   }
 
   document.addEventListener("wasteai:capture", (ev) => {
@@ -41,6 +44,8 @@ export default async function init(ctx) {
     if (s === "ready") open();
     if (s === "cancel") clear();
   });
+  const cap = document.querySelector(".capture");
+  if (cap && cap._readyDetail) open();
 
   document.addEventListener("wasteai:result", async (ev) => {
     const mine = guess;

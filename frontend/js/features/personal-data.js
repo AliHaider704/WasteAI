@@ -32,7 +32,9 @@ export function confirmDialog(opener, text, yesLabel, noLabel, onYes) {
   const d = document.createElement("dialog");
   d.className = "f-dialog";
   const p = document.createElement("p");
+  p.id = "f-confirm-msg";
   p.textContent = text;
+  d.setAttribute("aria-labelledby", p.id);
   const no = document.createElement("button");
   const yes = document.createElement("button");
   [no, yes].forEach((b) => { b.type = "button"; b.className = "btn"; });

@@ -368,7 +368,7 @@ function announcement(result) {
   if (result.status === "uncertain" || !result.category) {
     parts.push(t("result.not_sure"));
   } else {
-    parts.push(result.category.name, t(`result.confidence.${confidenceLevel(result.category.confidence)}`));
+    parts.push(plain(result.category.name), t(`result.confidence.${confidenceLevel(result.category.confidence)}`));
     if (result.guidance && result.guidance.bin) parts.push(t(`bin.${result.guidance.bin}`));
   }
   if (result.hazard) parts.push(t("result.hazard_notice"));

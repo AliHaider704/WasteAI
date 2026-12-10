@@ -25,8 +25,10 @@ function bar() {
   node.className = "ct-bar";
   node.hidden = true;
   const host = panel();
+  const top = host && host.querySelector(".capture__top");
   const buttons = host && host.querySelector(".actions");
-  if (host && buttons) host.insertBefore(node, buttons);
+  if (top) top.insertBefore(node, top.querySelector(".capture__close") || null);
+  else if (host && buttons) host.insertBefore(node, buttons);
   else (document.getElementById("slot-capture") || document.body).append(node);
   const sync = () => {
     const live = Boolean(activeCamera());

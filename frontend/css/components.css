@@ -1,6 +1,7 @@
 /* File: frontend/css/components.css */
 /* Every interactive control is at least 48px tall/wide. Colors fall back if a token is missing. */
-.icon { inline-size: 1.5rem; block-size: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon { inline-size: 1.5rem; block-size: 1.5rem; flex: none; fill: currentColor; stroke: none; }
+.card__icon, .result__icon, .bininfo__cat-icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
 
 .brand { font-weight: 600; font-size: 1.25rem; color: inherit; text-decoration: none; min-block-size: 3rem; display: inline-flex; align-items: center; }
 
@@ -32,22 +33,22 @@
 .toolbar .icon-btn { background: transparent; border-color: transparent; border-radius: var(--radius-sm); }
 .toolbar .icon-btn[aria-pressed="true"] { background: var(--color-accent-soft); border-color: var(--color-border-strong); }
 .btn--primary {
-  background: var(--color-accent, #1f5d3a);
-  border-color: var(--color-accent, #1f5d3a);
+  background: var(--color-accent, #23405E);
+  border-color: var(--color-accent, #23405E);
   color: var(--color-on-accent, #fff);
   font-weight: 600;
 }
 .chip { padding-inline: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--color-border-strong); }
 .chip[aria-pressed="true"] {
-  background: var(--color-accent, #1f5d3a);
-  border-color: var(--color-accent, #1f5d3a);
+  background: var(--color-accent, #23405E);
+  border-color: var(--color-accent, #23405E);
   color: var(--color-on-accent, #fff);
   font-weight: 600;
 }
 
 /* Interaction states. Hover never carries meaning alone: pressed chips keep weight, disabled keeps dashed border. */
 .btn:active, .icon-btn:active, .chip:active { background: var(--color-accent-soft, #8882); border-color: var(--color-accent, currentColor); }
-.btn--primary:active, .chip[aria-pressed="true"]:active { background: var(--color-accent-hover, #174a2d); border-color: var(--color-accent-hover, #174a2d); }
+.btn--primary:active, .chip[aria-pressed="true"]:active { background: var(--color-accent-hover, #1A3048); border-color: var(--color-accent-hover, #1A3048); }
 .btn:disabled, .icon-btn:disabled, .chip:disabled, .btn[aria-disabled="true"] {
   opacity: 0.6;
   cursor: not-allowed;
@@ -61,8 +62,8 @@
     border-color: var(--color-border-strong, currentColor);
   }
   .btn--primary:hover:not(:disabled), .chip[aria-pressed="true"]:hover:not(:disabled) {
-    background: var(--color-accent-hover, #174a2d);
-    border-color: var(--color-accent-hover, #174a2d);
+    background: var(--color-accent-hover, #1A3048);
+    border-color: var(--color-accent-hover, #1A3048);
   }
   .card__link:hover, .brand:hover { text-decoration: underline; }
 }
@@ -149,4 +150,4 @@ h1:focus-visible { outline-offset: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   .capture__progress { animation: progress-slide 1.2s linear infinite; }
 }
-:root[data-contrast="high"] .icon-btn[aria-pressed="true"] { outline: 2px solid var(--color-text); }
+:root[data-contrast="high"] .icon-btn[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid var(--color-text); }

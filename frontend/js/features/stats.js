@@ -1,6 +1,8 @@
 // File: frontend/js/features/stats.js
 import { catalog, plain, lang, slotEl, resultOf, confirmDialog, card } from "./personal-data.js";
 
+export const styles = "personal";
+
 export default function init(ctx) {
   const host = slotEl(ctx, "browse");
   if (!host) return;

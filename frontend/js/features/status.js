@@ -19,7 +19,7 @@ const STATE_KEYS = {
 };
 
 export default function init(ctx) {
-  const host = ctx.slot("footer");
+  const host = ctx.slot("menu-tools") || ctx.slot("footer");
   if (!host) return;
   const { t } = ctx;
   let data = null;
@@ -46,7 +46,8 @@ export default function init(ctx) {
   close.className = "btn";
   close.autofocus = true;
   dialog.append(title, note, list, close);
-  host.append(open, dialog);
+  host.append(open);
+  document.body.append(dialog);
 
   function render() {
     open.textContent = t("f.status.button");

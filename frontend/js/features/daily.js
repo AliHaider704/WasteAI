@@ -6,7 +6,7 @@ import { loadNamespace } from "../i18n.js";
 export const styles = "quiz";
 
 export default async function init(ctx) {
-  const host = slotEl(ctx, "home");
+  const host = slotEl(ctx, "home-tools") || slotEl(ctx, "home");
   if (!host) return;
   await loadNamespace("quiz"); // question wording and group names live there
   const c = card(host, "f-quiz f-daily");

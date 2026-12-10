@@ -1,13 +1,15 @@
 // File: frontend/js/features/favorites.js
+import { store } from "../api.js";
 import { catalog, plain, lang, slotEl, resultOf, card } from "./personal-data.js";
 
 const MAX = 20;
+export const styles = "personal";
 
 export default function init(ctx) {
   const browse = slotEl(ctx, "browse");
   const resultSlot = slotEl(ctx, "result");
   const read = () => ctx.store.get("favorites", []);
-  let current = null;
+  let current = resultOf({ detail: store.result })?.id || null;
 
   const btn = document.createElement("button");
   btn.type = "button";

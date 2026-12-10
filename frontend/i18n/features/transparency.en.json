@@ -1,6 +1,6 @@
 {
  "_path": "frontend/i18n/features/transparency.en.json",
- "f.transparency.toggle": "Details mode",
+ "f.transparency.toggle": "Details & reasoning diagram",
  "f.transparency.title": "Details",
  "f.transparency.ok": "answered",
  "f.transparency.failed": "did not answer",

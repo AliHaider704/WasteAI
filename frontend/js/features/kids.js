@@ -20,14 +20,14 @@ export default function init(ctx) {
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(NS, "path");
-  path.setAttribute("d", "M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z");
+  path.setAttribute("d", "M3 5h7l2 2 2-2h7v14h-7l-2 2-2-2H3Z");
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "2");
-  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("stroke-linejoin", "miter");
   svg.append(path);
   const label = document.createElement("span");
-  label.className = "visually-hidden";
+  label.className = "menu-item__label";
   b.append(svg, label);
 
   function apply() {

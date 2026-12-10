@@ -2,6 +2,8 @@
 /* Kids mode keeps the result simple: no technical details, no data tools. Warnings are never hidden. */
 html[data-kids="on"] #result-root details,
 html[data-kids="on"] #slot-footer,
+html[data-kids="on"] #slot-menu-tools,
+html[data-kids="on"] #slot-home-tools,
 html[data-kids="on"] #slot-browse .f-card {
   display: none;
 }

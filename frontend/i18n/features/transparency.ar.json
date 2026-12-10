@@ -1,6 +1,6 @@
 {
  "_path": "frontend/i18n/features/transparency.ar.json",
- "f.transparency.toggle": "وضع التفاصيل",
+ "f.transparency.toggle": "التفاصيل ومخطط الاستدلال",
  "f.transparency.title": "التفاصيل",
  "f.transparency.ok": "أجاب",
  "f.transparency.failed": "لم يجب",

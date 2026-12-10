@@ -43,9 +43,25 @@ function build() {
 
   ui.panel = el("section", "capture");
   ui.panel.hidden = true;
+  ui.panel.dataset.mode = "idle";
   const title = el("h2", "capture__title", "capture.title");
   title.id = "capture-title";
   ui.panel.setAttribute("aria-labelledby", title.id);
+
+  ui.closeTop = document.createElement("button");
+  ui.closeTop.type = "button";
+  ui.closeTop.className = "icon-btn capture__close";
+  ui.closeTop.dataset.i18nAttr = "aria-label:capture.close";
+  ui.closeTop.setAttribute("aria-label", t("capture.close"));
+  ui.closeTop.innerHTML = '<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#x"></use></svg>';
+
+  ui.top = el("div", "capture__top");
+  ui.top.append(title, ui.closeTop);
+
+  ui.stage = el("div", "capture__stage");
+  ui.reticle = el("div", "capture__reticle");
+  ui.reticle.setAttribute("aria-hidden", "true");
+  ui.reticle.hidden = true;
 
   ui.video = document.createElement("video");
   ui.video.className = "capture__media";
@@ -54,31 +70,41 @@ function build() {
   ui.video.setAttribute("playsinline", "");
   ui.img = document.createElement("img");
   ui.img.className = "capture__media";
+  ui.img.dataset.i18nAttr = "alt:capture.preview_alt";
   ui.img.alt = t("capture.preview_alt");
   ui.img.width = 4; // ratio hint; CSS sets aspect-ratio (no layout shift)
   ui.img.height = 3;
   ui.progress = document.createElement("progress"); // no value = calm indeterminate bar
   ui.progress.className = "capture__progress";
+  ui.progress.dataset.i18nAttr = "aria-label:loading.analyzing";
+  ui.progress.setAttribute("aria-label", t("loading.analyzing"));
+  ui.stage.append(ui.video, ui.img, ui.reticle, ui.progress);
+
   ui.hint = el("p", "muted capture__hint", "capture.hint");
   ui.hint.hidden = true;
   ui.status = el("p", "muted capture__status");
   ui.status.setAttribute("role", "status");
 
-  ui.shutter = el("button", "btn btn--primary", "capture.shutter");
+  ui.shutter = el("button", "btn btn--primary capture__shutter");
+  ui.shutter.innerHTML = '<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#camera"></use></svg>';
+  ui.shutter.append(el("span", "", "capture.shutter"));
   ui.go = el("button", "btn btn--primary", "capture.allow");
-  ui.pick = el("button", "btn", "capture.choose");
+  ui.pick = el("button", "btn capture__pick", "capture.choose");
   ui.retake = el("button", "btn", "capture.retake");
   ui.analyze = el("button", "btn btn--primary", "capture.analyze");
-  ui.cancel = el("button", "btn", "capture.cancel");
+  ui.cancel = el("button", "btn capture__cancel", "capture.cancel");
   [ui.shutter, ui.go, ui.pick, ui.retake, ui.analyze, ui.cancel].forEach((b) => (b.type = "button"));
 
   ui.consent = createConsent();
   const buttons = el("div", "actions");
-  buttons.append(ui.go, ui.shutter, ui.analyze, ui.retake, ui.pick, ui.cancel);
+  buttons.append(ui.go, ui.pick, ui.shutter, ui.analyze, ui.retake, ui.cancel);
+
+  ui.bottom = el("div", "capture__bottom");
+  ui.bottom.append(ui.hint, ui.status, ui.consent.node, buttons);
 
   ui.fileCapture = fileInput(true);
   ui.fileGallery = fileInput(false);
-  ui.panel.append(title, ui.hint, ui.video, ui.img, ui.progress, ui.status, ui.consent.node, buttons, ui.fileCapture, ui.fileGallery);
+  ui.panel.append(ui.top, ui.stage, ui.bottom, ui.fileCapture, ui.fileGallery);
   ui.home.append(ui.panel);
   return true;
 }
@@ -109,12 +135,21 @@ function setMode(mode) {
     stage("open");
     if (ui.hint) { ui.hint.hidden = hintUsed; hintUsed = true; }
   }
+  if (mode !== "idle" && !document.querySelector('link[href="css/capture.css"]')) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "css/capture.css";
+    document.head.append(link);
+  }
   state.mode = mode;
   const cfg = MODES[mode];
+  ui.panel.dataset.mode = mode;
   ui.panel.hidden = mode === "idle";
-  if (ui.actions) ui.actions.hidden = mode !== "idle";
+  if (mode === "idle") delete document.documentElement.dataset.captureOpen;
+  else document.documentElement.dataset.captureOpen = "true";
   if (!cfg) return;
   ui.video.hidden = !cfg.video;
+  ui.reticle.hidden = mode !== "camera";
   ui.img.hidden = !cfg.img;
   ui.progress.hidden = !cfg.progress;
   ["go", "shutter", "pick", "retake", "analyze", "cancel"].forEach((name) => {
@@ -130,6 +165,7 @@ function releaseCamera() {
 }
 
 function releasePhoto() {
+  if (ui.panel) delete ui.panel._readyDetail;
   if (state.url) URL.revokeObjectURL(state.url);
   state.url = null;
   state.blob = null;
@@ -203,7 +239,9 @@ function showPreview(blob, source, silent) {
   ui.img.src = state.url;
   say("");
   setMode("preview");
-  if (!silent) stage("ready", { blob, replace: (b) => showPreview(b, source, true) });
+  const readyDetail = { blob, replace: (b) => showPreview(b, source, true) };
+  ui.panel._readyDetail = readyDetail;
+  if (!silent) stage("ready", readyDetail);
   ui.analyze.focus();
 }
 
@@ -232,6 +270,7 @@ async function handleFile(file, source) {
   if (file.type && !file.type.startsWith("image/")) {
     setMode("fallback");
     say("upload.invalid");
+    ui.pick.focus();
     return;
   }
   say("upload.processing");
@@ -245,6 +284,7 @@ async function handleFile(file, source) {
     if (session !== state.session) return;
     setMode("fallback");
     say("upload.decode_failed");
+    ui.pick.focus();
   }
 }
 
@@ -309,6 +349,7 @@ async function takePhoto() {
     releaseCamera();
     setMode("fallback");
     say("camera.error");
+    ui.pick.focus();
   }
 }
 
@@ -425,6 +466,7 @@ function bind() {
   ui.retake.addEventListener("click", retake);
   ui.analyze.addEventListener("click", analyze);
   ui.cancel.addEventListener("click", () => closePanel(true));
+  ui.closeTop.addEventListener("click", () => closePanel(true));
   [[ui.fileCapture, "capture"], [ui.fileGallery, "gallery"]].forEach(([input, source]) => {
     input.addEventListener("change", () => {
       const files = input.files;

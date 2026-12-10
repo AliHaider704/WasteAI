@@ -82,7 +82,7 @@ export default function init(ctx) {
     status = document.createElement("p");
     status.className = "muted f-readstatus";
     status.setAttribute("role", "status");
-    list.before(btn, status);
+    list.after(btn, status);
     paint();
   });
 

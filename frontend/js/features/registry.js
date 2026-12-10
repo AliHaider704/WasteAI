@@ -13,7 +13,9 @@ document.addEventListener("wasteai:route", (e) => { lastView = e.detail && e.det
 
 function flagsFor(trigger) {
   return Object.entries(state.flags).filter(([slug, f]) => {
-    if (!f || f.enabled !== true || f.trigger !== trigger) return false;
+    if (!f || f.enabled !== true) return false;
+    const match = Array.isArray(f.trigger) ? f.trigger.includes(trigger) : f.trigger === trigger;
+    if (!match) return false;
     if (slug.startsWith("_")) return true; // dev probes ignore profiles
     return (state.profiles[state.profile] || []).includes(slug);
   });

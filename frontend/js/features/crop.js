@@ -52,19 +52,9 @@ export default function init(ctx) {
   const tools = document.createElement("div");
   tools.className = "cr-tools";
   tools.append(toggle, apply, reset);
-  host.insertBefore(tools, host.querySelector(".actions") || null);
-
-  // Header check mark: confirms the crop (visible only while the crop frame is open).
-  const hostTools = ctx.slot && ctx.slot("header-tools");
-  const okBtn = document.createElement("button");
-  okBtn.type = "button";
-  okBtn.className = "icon-btn";
-  okBtn.hidden = true;
-  okBtn.setAttribute("aria-label", ctx.t("f.crop.apply"));
-  okBtn.title = ctx.t("f.crop.apply");
-  okBtn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>';
-  okBtn.addEventListener("click", () => { if (!box.hidden) doApply(); });
-  if (hostTools) hostTools.prepend(okBtn);
+  const topBar = host.querySelector(".capture__top");
+  if (topBar) topBar.insertBefore(tools, host.querySelector(".capture__close") || null);
+  else host.insertBefore(tools, host.querySelector(".actions") || null);
 
   function say(msg) {
     const live = host.querySelector(".capture__status");
@@ -94,13 +84,11 @@ export default function init(ctx) {
     draw();
     toggle.textContent = ctx.t("f.crop.cancel");
     apply.hidden = false;
-    okBtn.hidden = false;
     box.focus();
   }
   function close() {
     box.hidden = true;
     apply.hidden = true;
-    okBtn.hidden = true;
     toggle.textContent = ctx.t("f.crop.start");
   }
   function setRect(n) {
@@ -180,8 +168,7 @@ export default function init(ctx) {
     toggle.focus();
   }
 
-  ctx.on("wasteai:capture", (e) => {
-    const d = e.detail || {};
+  function onCapture(d) {
     if (d.stage === "ready") {
       original = current = d.blob;
       replace = d.replace;
@@ -192,7 +179,9 @@ export default function init(ctx) {
       if (d.stage !== "before-send") { toggle.hidden = true; reset.hidden = true; original = current = replace = null; }
       close();
     }
-  });
+  }
+  ctx.on("wasteai:capture", (e) => onCapture(e.detail || {}));
+  if (host._readyDetail) onCapture({ stage: "ready", ...host._readyDetail });
   // Keep button text in the current language.
   ctx.on("i18n:change", () => [toggle, apply, reset].forEach((b) => {
     const k = b === toggle ? (box.hidden ? "f.crop.start" : "f.crop.cancel") : b.dataset.key;

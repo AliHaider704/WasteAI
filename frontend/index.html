@@ -29,7 +29,6 @@
   <link rel="stylesheet" href="css/bininfo.css">
   <link rel="stylesheet" href="css/batch.css">
   <link rel="stylesheet" href="css/features/base.css">
-  <link rel="preload" as="fetch" crossorigin href="i18n/ar.json">
   <noscript><link rel="stylesheet" href="css/noscript.css"></noscript>
   <script type="module" src="js/app.js"></script>
 </head>
@@ -44,28 +43,51 @@
     <div class="app-header__inner">
       <a class="brand" href="#/" data-i18n="app.title">Intelligent Waste Sorting Assistant</a>
       <nav class="toolbar" aria-label="Settings" data-i18n-attr="aria-label:nav.settings">
-        <button type="button" class="icon-btn" data-action="search">
-          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#search"></use></svg>
-          <span class="visually-hidden" data-i18n="browse.search">Search categories</span>
-        </button>
-        <button type="button" class="icon-btn" data-action="lang">
+        <button type="button" class="icon-btn" data-action="lang" aria-label="Language" data-i18n-attr="aria-label:ctl.lang">
           <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#globe"></use></svg>
           <span class="visually-hidden" data-i18n="ctl.lang">Language</span>
         </button>
-        <button type="button" class="icon-btn" data-action="theme">
+        <button type="button" class="icon-btn" data-action="theme" aria-label="Theme" data-i18n-attr="aria-label:ctl.theme">
           <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#moon"></use></svg>
           <span class="visually-hidden" data-i18n="ctl.theme">Theme</span>
         </button>
-        <button type="button" class="icon-btn" data-action="contrast" aria-pressed="false">
-          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#contrast"></use></svg>
-          <span class="visually-hidden" data-i18n="ctl.contrast">High contrast</span>
+        <button type="button" class="icon-btn icon-btn--menu" data-action="menu" aria-expanded="false" aria-controls="tools-menu" aria-label="Settings &amp; Tools" data-i18n-attr="aria-label:nav.menu">
+          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#settings"></use></svg>
+          <span class="menu-btn__label" data-i18n="nav.menu">Settings &amp; Tools</span>
         </button>
-        <button type="button" class="icon-btn" data-action="sound" aria-pressed="false">
-          <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#volume-on"></use></svg>
-          <span class="visually-hidden" data-i18n="ctl.sound">Sound</span>
-        </button>
-        <span id="slot-header-tools"></span>
       </nav>
+      <div id="tools-menu" class="tools-menu" role="region" aria-label="Settings &amp; Tools" data-i18n-attr="aria-label:nav.settings" hidden>
+        <div class="tools-menu__head">
+          <h2 class="tools-menu__title" data-i18n="nav.settings">Settings &amp; Tools</h2>
+          <button type="button" class="icon-btn" data-action="menu-close" aria-label="Close menu" data-i18n-attr="aria-label:nav.close_menu">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#x"></use></svg>
+          </button>
+        </div>
+        <div class="tools-menu__section">
+          <h3 class="tools-menu__heading" data-i18n="nav.display">Display &amp; accessibility</h3>
+          <button type="button" class="icon-btn menu-item" data-action="contrast" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#contrast"></use></svg>
+            <span class="menu-item__label" data-i18n="ctl.contrast">High contrast</span>
+          </button>
+          <button type="button" class="icon-btn menu-item" data-action="sound" aria-pressed="false">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#volume-on"></use></svg>
+            <span class="menu-item__label" data-i18n="ctl.sound">Sound</span>
+          </button>
+          <div id="slot-header-tools" class="tools-menu__group"></div>
+        </div>
+        <div class="tools-menu__section">
+          <h3 class="tools-menu__heading" data-i18n="nav.tools">Tools</h3>
+          <button type="button" class="icon-btn menu-item" data-action="search">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#search"></use></svg>
+            <span class="menu-item__label" data-i18n="browse.search">Search categories</span>
+          </button>
+          <div id="slot-menu-tools" class="tools-menu__group"></div>
+        </div>
+        <div class="tools-menu__section">
+          <h3 class="tools-menu__heading" data-i18n="nav.activities">Quiz &amp; progress</h3>
+          <div id="slot-home-tools" class="tools-menu__group"></div>
+        </div>
+      </div>
     </div>
   </header>
 

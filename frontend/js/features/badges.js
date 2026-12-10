@@ -1,5 +1,6 @@
 // File: frontend/js/features/badges.js
 // Sorting stamps: a bin-style rectangle for a category sorted for the first time. No hazard stamps, no rewards.
+import { store } from "../api.js";
 import { catalog, plain, lang, slotEl, resultOf } from "./personal-data.js";
 import { noteResult } from "./play-data.js";
 export const styles = "badges";
@@ -28,11 +29,14 @@ export default function init(ctx) {
     box.hidden = false;
   }
 
-  document.addEventListener("wasteai:result", (ev) => {
+  function onResult(ev) {
     const r = resultOf(ev);
     const out = r ? noteResult(ctx, r) : null;
     shown = out && out.isNew ? r.id : null;
     paint();
-  });
+  }
+
+  document.addEventListener("wasteai:result", onResult);
   document.addEventListener("i18n:change", paint);
+  if (store.result) onResult({ detail: store.result });
 }

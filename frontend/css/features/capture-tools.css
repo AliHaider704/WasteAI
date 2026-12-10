@@ -24,14 +24,13 @@
   touch-action: manipulation;
 }
 .ct-btn[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft); }
-:root[data-contrast="high"] .ct-btn[aria-pressed="true"] { outline: 2px solid var(--color-text); }
-.ct-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+:root[data-contrast="high"] .ct-btn[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid var(--color-text); }
+.ct-btn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .ct-btn:disabled { opacity: 0.6; cursor: default; }
-.ct-icon { inline-size: 1.5rem; block-size: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ct-icon { inline-size: 1.5rem; block-size: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
 .ct-num { min-inline-size: 1ch; font-variant-numeric: tabular-nums; }
 
-/* Panel becomes the positioning parent for the overlays that sit on the video. */
-.capture { position: relative; }
+/* .capture__stage is the positioning parent for video overlays; .capture itself stays fixed in capture.css. */
 .ct-frame {
   position: absolute;
   inset-inline: 12%;

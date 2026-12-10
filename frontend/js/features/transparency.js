@@ -1,32 +1,51 @@
 // File: frontend/js/features/transparency.js
-// F25: Details mode. Adds what the server returned to the "Why?" panel. Missing fields are left out.
+// F25: Details & reasoning diagram toggle mounted inside "Why this result?". Zero inline styles.
 import { onCard } from "./card-hook.js";
 import { loadSourceNames, sourceName } from "../labels.js";
 export const styles = "explain";
 
 export default function init(ctx) {
   const { t, store } = ctx;
-  const host = ctx.slot("header-tools");
-  if (!host) return;
   let on = store.get("details-mode", false) === true;
-
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "icon-btn";
-  b.innerHTML = '<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#triangle-alert"></use></svg><span class="visually-hidden"></span>';
-  const label = b.querySelector("span");
-  b.hidden = true; // shown only once a photo has been analysed
-  document.addEventListener("wasteai:result", () => { b.hidden = false; });
-  document.addEventListener("wasteai:route", (e) => { if (e.detail && e.detail.view === "browse") b.hidden = true; });
-  document.addEventListener("wasteai:capture", (e) => { if (e.detail && e.detail.stage === "camera") b.hidden = true; });
-
+  let lastCard = null;
+  let lastResult = null;
   let renderGen = 0;
+
+  function ensureToggle(why) {
+    let wrap = why.querySelector(".f-details-bar");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "f-details-bar";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn f-details-toggle";
+      btn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#info"></use></svg><span></span>';
+      btn.addEventListener("click", async () => {
+        on = !on;
+        if (on) store.set("details-mode", true);
+        else store.remove("details-mode");
+        const { store: api } = await import("../api.js");
+        const card = lastCard || document.querySelector(".result__card");
+        if (on && why.tagName === "DETAILS") why.open = true;
+        await decorate(card, lastResult || api.result || {});
+      });
+      wrap.append(btn);
+      why.append(wrap);
+    }
+    const btn = wrap.querySelector(".f-details-toggle");
+    btn.setAttribute("aria-pressed", String(on));
+    btn.querySelector("span").textContent = t("f.transparency.toggle");
+    return wrap;
+  }
 
   async function decorate(card, result) {
     if (!card) return;
+    lastCard = card;
+    lastResult = result;
     const seq = ++renderGen;
     card.querySelectorAll(".f-details").forEach((n) => n.remove());
     const why = card.querySelector(".result__why") || card;
+    const bar = ensureToggle(why);
     if (!on) {
       document.dispatchEvent(new CustomEvent("wasteai:details", { detail: { on: false, card, result } }));
       return;
@@ -65,29 +84,12 @@ export default function init(ctx) {
       p.textContent = t("f.transparency.total", { n: result.elapsed_ms });
       box.append(p);
     }
-    why.append(box);
+    bar.after(box);
     document.dispatchEvent(new CustomEvent("wasteai:details", { detail: { on: true, card, result } }));
   }
 
-  function paint() {
-    b.setAttribute("aria-pressed", String(on));
-    b.style.background = on ? "var(--color-accent, #1f3d5c)" : "";
-    b.style.color = on ? "#fff" : "";
-    label.textContent = t("f.transparency.toggle");
-  }
-  b.addEventListener("click", async () => {
-    on = !on;
-    if (on) store.set("details-mode", true);
-    else store.remove("details-mode");
-    paint();
-    const { store: api } = await import("../api.js");
-    const card = document.querySelector(".result__card");
-    const why = card && card.querySelector("details.result__why");
-    if (why && on) why.open = true;
-    await decorate(card, api.result || {});
+  ctx.on("i18n:change", () => {
+    if (lastCard && lastCard.isConnected) decorate(lastCard, lastResult || {});
   });
-  host.append(b);
-  ctx.on("i18n:change", paint);
-  paint();
   onCard(decorate);
 }

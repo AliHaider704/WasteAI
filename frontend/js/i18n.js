@@ -98,6 +98,7 @@ export async function setLanguage(lang, { persist = true } = {}) {
   }
   current = target;
   if (persist) save(target);
+  await Promise.all([...namespaces].map((slug) => mergeNamespace(slug, target)));
   translateDocument();
   document.documentElement.removeAttribute("data-i18n-pending"); // reveal the shell: no blank wait for the CSS failsafe
   document.dispatchEvent(new CustomEvent("i18n:change", { detail: { lang: target, dir: document.documentElement.dir } }));
@@ -127,16 +128,21 @@ export function plain(text) {
 }
 
 const namespaces = new Set();
+const nsCache = new Map();
 
 async function mergeNamespace(slug, lang) {
-  try {
-    const res = await fetch(`i18n/features/${slug}.${lang}.json`);
-    if (!res.ok) throw new Error(String(res.status));
-    const data = await res.json();
-    Object.keys(data).filter((k) => k.startsWith("f.")).forEach((k) => (window.__i18n[k] = data[k]));
-  } catch (err) {
-    log("i18n_missing_key", { level: "warning", detail: `namespace ${slug} ${lang}` });
+  const cacheKey = `${slug}:${lang}`;
+  if (!nsCache.has(cacheKey)) {
+    nsCache.set(cacheKey, fetch(`i18n/features/${slug}.${lang}.json`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .catch(() => {
+        nsCache.delete(cacheKey);
+        log("i18n_missing_key", { level: "warning", detail: `namespace ${slug} ${lang}` });
+        return null;
+      }));
   }
+  const data = await nsCache.get(cacheKey);
+  if (data) Object.keys(data).filter((k) => k.startsWith("f.")).forEach((k) => (window.__i18n[k] = data[k]));
 }
 
 /** Loads i18n/features/<slug>.<lang>.json into the dictionary; reloads it on language change. */
@@ -147,11 +153,6 @@ export async function loadNamespace(slug) {
   await mergeNamespace(slug, getLang());
   translateDocument();
 }
-
-document.addEventListener("i18n:change", async (event) => {
-  await Promise.all([...namespaces].map((slug) => mergeNamespace(slug, event.detail.lang)));
-  if (namespaces.size) translateDocument();
-});
 
 /** Promise that resolves after the first dictionary is applied. */
 export function whenReady() {
