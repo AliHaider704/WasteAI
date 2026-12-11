@@ -1,5 +1,5 @@
 # File: server/app/concurrency.py
-"""Global inference limiter: 2 slots, wait up to 5 s, then 503 `overloaded`."""
+"""Global inference limiter: 2 slots, wait up to 8 s, then 503 `overloaded`."""
 from __future__ import annotations
 
 import asyncio
@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 MAX_CONCURRENT = 2
-MAX_WAIT_S = 5.0
+MAX_WAIT_S = 8.0
 
 
 class OverloadedError(Exception):

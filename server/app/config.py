@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     w_clip: float = Field(0.3, gt=0, le=1)  # A40, used only when CLIP_ENABLED=true
     ok_full_min: float = Field(0.52, gt=0, le=1)
     ok_partial_min: float = Field(0.55, gt=0, le=1)
+    pipeline_ver: str = "v1"
+    onnx_sequential: bool = True
     clip_enabled: bool = False
     clip2_enabled: bool = False
     # Per-client /classify limit per minute (event mode raises it, A34). Default unchanged.

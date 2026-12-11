@@ -1,4 +1,5 @@
 # File: server/app/routes/classify.py
+import asyncio
 import logging
 import time
 import uuid
@@ -6,6 +7,7 @@ import uuid
 from fastapi import APIRouter, File, Form, Request, UploadFile
 
 from app import cache, concurrency, imaging
+from app.config import get_settings
 from app.deps import client_ip
 from app.errors import build_error
 from app.logging_setup import note_result
@@ -33,7 +35,7 @@ async def classify(request: Request, image: UploadFile = File(...), lang: str = 
     if len(raw) > MAX_BYTES:
         return build_error("image_too_large", lang, rid)
     try:
-        data = imaging.prepare(raw)
+        data = await asyncio.to_thread(imaging.prepare, raw)
     except Exception as exc:
         code = getattr(exc, "code", "invalid_image")
         # log scrub: stable code and exception class only, never message, bytes or filename
@@ -44,7 +46,11 @@ async def classify(request: Request, image: UploadFile = File(...), lang: str = 
     t0 = time.perf_counter()
     orch = get_orchestrator(request.app)
     use_llm = allow_cloud_llm == 1 and orch.llm_active()
-    key = cache.make_key(data.sha256.encode(), lang + ("|llm" if use_llm else ""))
+    key = cache.make_key(
+        data.sha256.encode(),
+        lang + ("|llm" if use_llm else ""),
+        get_settings().pipeline_ver,
+    )
     hit = await cache.get(key)
     if hit is not None:
         data.close()

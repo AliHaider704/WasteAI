@@ -225,7 +225,24 @@ class Orchestrator:
         stage1 = [(n, s) for n, s in self.sources if not (cascade_azure and n == "azure")]
         deferred_azure = next((s for n, s in self.sources if cascade_azure and n == "azure"), None)
 
-        results = await asyncio.gather(*[_timed(n, s, data, timings, sublabels) for n, s in stage1])
+        if get_settings().onnx_sequential:
+            local_stage = [(i, n, s) for i, (n, s) in enumerate(stage1) if n in ("local_onnx", "clip")]
+            other_stage = [(i, n, s) for i, (n, s) in enumerate(stage1) if n not in ("local_onnx", "clip")]
+
+            async def _run_locals():
+                return [(idx, await _timed(n, s, data, timings, sublabels)) for idx, n, s in local_stage]
+
+            async def _run_other(idx, n, s):
+                return [(idx, await _timed(n, s, data, timings, sublabels))]
+
+            batches = await asyncio.gather(
+                *([_run_locals()] if local_stage else []),
+                *[_run_other(i, n, s) for i, n, s in other_stage],
+            )
+            indexed = sorted((item for batch in batches for item in batch), key=lambda x: x[0])
+            results = [res for _, res in indexed]
+        else:
+            results = await asyncio.gather(*[_timed(n, s, data, timings, sublabels) for n, s in stage1])
         cats = catalog.by_id(lang)
         usable = {}
         for name, ok, pairs in results:

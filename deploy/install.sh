@@ -131,10 +131,25 @@ setup_env() {
   chmod 600 "$f"
 }
 
+verify_onnx_hash() {
+  local label="$1" path="$2" sha="${3,,}" got
+  [ -n "$path" ] && [ -f "$path" ] || return 1
+  if [ -z "$sha" ]; then
+    log "WARNING: ${label}_SHA256 empty, skipping hash check for $path"
+    return 0
+  fi
+  got="$(sha256sum "$path" | cut -d' ' -f1)"
+  [ "$got" = "$sha" ] || die "${label} SHA256 mismatch ($path)"
+  log "${label} SHA256 verified"
+}
+
 fetch_model() {
-  local c1 c2
+  local c1 c2 s1 s2 ok=0
   c1="$(env_get CLIP_MODEL_PATH)"; c2="$(env_get CLIP2_MODEL_PATH)"
-  if [ -n "$c1" ] && [ -f "$c1" ] && [ -n "$c2" ] && [ -f "$c2" ]; then
+  s1="$(env_get CLIP_MODEL_SHA256)"; s2="$(env_get CLIP2_MODEL_SHA256)"
+  if [ -n "$c1" ] && [ -f "$c1" ]; then verify_onnx_hash "CLIP_MODEL" "$c1" "$s1"; ok=1; fi
+  if [ -n "$c2" ] && [ -f "$c2" ]; then verify_onnx_hash "CLIP2_MODEL" "$c2" "$s2"; ok=1; fi
+  if [ "$ok" -eq 1 ]; then
     log "dual-giant ONNX models present"; return 0
   fi
   local url sha path t got
@@ -143,11 +158,11 @@ fetch_model() {
     log "model present"; return 0
   fi
   if [ -z "$url" ]; then log "WARNING: ONNX models missing on disk"; return 0; fi
+  [ -n "$sha" ] || die "MODEL_SHA256 required for model download"
   t="$(mktemp)"
   curl -fL --retry 3 -o "$t" "$url" || { rm -f "$t"; die "model download failed"; }
   got="$(sha256sum "$t" | cut -d' ' -f1)"
-  if [ -n "$sha" ] && [ "$got" != "$sha" ]; then rm -f "$t"; die "model SHA256 mismatch"; fi
-  [ -n "$sha" ] || log "WARNING: MODEL_SHA256 empty, not verified"
+  if [ "$got" != "$sha" ]; then rm -f "$t"; die "model SHA256 mismatch"; fi
   install -m 644 "$t" "$path"; rm -f "$t"
 }
 

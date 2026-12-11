@@ -32,8 +32,9 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
-def make_key(resized_image: bytes, lang: str) -> str:
-    return f"{hashlib.sha256(resized_image).hexdigest()}:{lang}"
+def make_key(resized_image: bytes, lang: str, version: str = "") -> str:
+    digest = hashlib.sha256(resized_image).hexdigest()
+    return f"{digest}:{lang}:{version}" if version else f"{digest}:{lang}"
 
 
 def _get(key: str) -> dict | None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import time
@@ -25,6 +26,19 @@ DEFAULT_SUBLABEL_ALPHA = 0.60
 
 class ClipError(Exception):
     pass
+
+
+def _verify_sha256(path: Path, expected: str) -> None:
+    """Fail closed if an expected SHA-256 hex digest is configured and mismatches."""
+    exp = expected.strip().lower()
+    if not exp:
+        return
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    if h.hexdigest().lower() != exp:
+        raise ClipError("sha256_mismatch")
 
 
 def enabled_by_env(prefix: str = "CLIP") -> bool:
@@ -138,11 +152,13 @@ def match_sublabels(embedding: np.ndarray, items: list[dict], mat: np.ndarray | 
 class VisionClip(Source):
     def __init__(self, model_path: str | None, ids: list[str], mat: np.ndarray,
                  size: int = 224, norm: str = "clip", temperature: float = 100.0,
-                 threads: int = 2, name: str = "clip", session=None,
+                 threads: int = 1, name: str = "clip", session=None,
                  sub_items: list[dict] | None = None, sub_mat: np.ndarray | None = None,
-                 sublabel_alpha: float = DEFAULT_SUBLABEL_ALPHA) -> None:
+                 sublabel_alpha: float = DEFAULT_SUBLABEL_ALPHA,
+                 expected_sha256: str = "") -> None:
         self.name = name
         self.model_path, self.ids, self.mat = model_path, ids, mat
+        self.expected_sha256 = expected_sha256.strip().lower()
         self.size, self.norm = int(size), norm.strip().lower()
         self.temperature, self.threads = float(temperature), max(1, int(threads))
         self._session = session
@@ -174,11 +190,12 @@ class VisionClip(Source):
             size=int(os.getenv(f"{prefix}_SIZE", "224")),
             norm=os.getenv(f"{prefix}_NORM", "clip"),
             temperature=float(os.getenv(f"{prefix}_TEMP", "100")),
-            threads=int(os.getenv(f"{prefix}_THREADS", "2")),
+            threads=int(os.getenv(f"{prefix}_THREADS", "1")),
             name=name,
             sub_items=sub_items,
             sub_mat=sub_mat,
             sublabel_alpha=float(os.getenv(f"{prefix}_SUBLABEL_ALPHA", str(DEFAULT_SUBLABEL_ALPHA))),
+            expected_sha256=os.getenv(f"{prefix}_MODEL_SHA256", ""),
         )
 
     @property
@@ -192,14 +209,16 @@ class VisionClip(Source):
     def load(self) -> None:
         if self._session is not None:
             return
-        if not self.model_path or not Path(self.model_path).is_file():
+        resolved = Path(self.model_path).resolve() if self.model_path else None
+        if resolved is None or not resolved.is_file():
             raise ClipError(f"model file not found: {self.model_path}")
+        _verify_sha256(resolved, self.expected_sha256)
         import onnxruntime as ort
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = self.threads
         opts.inter_op_num_threads = 1
-        self._session = ort.InferenceSession(self.model_path, sess_options=opts,
+        self._session = ort.InferenceSession(str(resolved), sess_options=opts,
                                              providers=["CPUExecutionProvider"])
         self._bind()
 
