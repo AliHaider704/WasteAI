@@ -171,6 +171,7 @@ body {
 
 /* ---- Home: divider + readable -2deg bin stamps (straighten gently on hover) ---- */
 .stamps__hint {
+  max-inline-size: none;
   margin-block: 2rem 0;
   padding-block-start: 1.5rem;
   border-block-start: 1px solid var(--color-border-strong);
