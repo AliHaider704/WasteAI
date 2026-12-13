@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 
-from . import policy, weighting
+from . import hierarchy, policy, weighting
 
 # Baseline weights (D-031). Runtime values come from env W_LOCAL, W_AZURE,
 # W_RECICLAPI, W_LLM via weights(). Defaults stay local-heavy until the A23/A24
@@ -169,6 +169,11 @@ def decide(scores: dict[str, dict[str, float]],
         key=lambda kv: (-kv[1], kv[0]),
     )
     single_hazards = [c for c, _ in single_pairs]
+    use_hier = st.hierarchical_v1
+    if use_hier:
+        for cid in hierarchy.isolated_hazards(scores, strengths, HAZARD_IDS):
+            if cid not in single_hazards:
+                single_hazards.append(cid)
     hazard_id = hazards[0][0] if hazards else (single_hazards[0] if single_hazards else None)
     dissent_hazard = next((c for c in single_hazards if c != top_id), None)
     safe_agreement = (hazard_id is None or hazard_id == top_id) and dissent_hazard is None
@@ -199,11 +204,20 @@ def decide(scores: dict[str, dict[str, float]],
     else:
         ok = False
     ok = ok and safe_agreement
+    if use_hier and not ok and safe_agreement and not pol:
+        ok = hierarchy.hierarchical_ok(combined, top_id, agreement, safe_agreement, GROUP_MIN)
     if pol and not ok and not hazard_id and dissent_hazard is None:  # A41: strong cloud, weak local
         cloud_cat = policy.cloud_ok(scores, strengths, pol.s_cloud, HAZARD_IDS, GROUP_OF)
         if cloud_cat:
             ok, top_id, top_score = True, cloud_cat, combined.get(cloud_cat, 0.0)
-    fb = None if (ok or hazard_id) else group_fallback(ranked)
+    if ok or hazard_id:
+        fb = None
+    elif use_hier:
+        fb = hierarchy.hierarchical_group_fallback(
+            combined, ranked, agreement, HAZARD_IDS, GROUP_DEFAULT, GROUP_MIN, FALLBACK_CAP
+        )
+    else:
+        fb = group_fallback(ranked)
     if fb:
         default_id, conf = fb
         alts = [r for r in ranked[:2] if r[0] != default_id]

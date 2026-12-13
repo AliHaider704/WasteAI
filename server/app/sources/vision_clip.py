@@ -10,7 +10,9 @@ import time
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
+from app.config import get_settings
 from app.imaging import PreparedImage
 from app.sources.base import Source, SourceResult
 
@@ -39,6 +41,21 @@ def _verify_sha256(path: Path, expected: str) -> None:
             h.update(chunk)
     if h.hexdigest().lower() != exp:
         raise ClipError("sha256_mismatch")
+
+
+def _letterbox(img: Image.Image, size: int, fill: tuple[int, int, int]) -> Image.Image:
+    """Resize preserving aspect ratio and pad symmetrically to (size, size)."""
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    if img.width == size and img.height == size:
+        return img
+    scale = min(size / img.width, size / img.height)
+    nw = max(1, round(img.width * scale))
+    nh = max(1, round(img.height * scale))
+    resized = img.resize((nw, nh), Image.Resampling.BICUBIC)
+    canvas = Image.new("RGB", (size, size), fill)
+    canvas.paste(resized, ((size - nw) // 2, (size - nh) // 2))
+    return canvas
 
 
 def enabled_by_env(prefix: str = "CLIP") -> bool:
@@ -155,10 +172,11 @@ class VisionClip(Source):
                  threads: int = 1, name: str = "clip", session=None,
                  sub_items: list[dict] | None = None, sub_mat: np.ndarray | None = None,
                  sublabel_alpha: float = DEFAULT_SUBLABEL_ALPHA,
-                 expected_sha256: str = "") -> None:
+                 expected_sha256: str = "", letterbox: bool = True) -> None:
         self.name = name
         self.model_path, self.ids, self.mat = model_path, ids, mat
         self.expected_sha256 = expected_sha256.strip().lower()
+        self.letterbox = bool(letterbox)
         self.size, self.norm = int(size), norm.strip().lower()
         self.temperature, self.threads = float(temperature), max(1, int(threads))
         self._session = session
@@ -169,6 +187,7 @@ class VisionClip(Source):
         self.sublabel_alpha = float(sublabel_alpha)
         mean_std = (_SIGLIP_MEAN, _SIGLIP_STD) if self.norm == "siglip" else (_CLIP_MEAN, _CLIP_STD)
         self._mean, self._std = mean_std
+        self._pad_rgb = tuple(int(round(float(m) * 255)) for m in self._mean)
         self.health = {"status": "down", "reason": "not_loaded", "checked_at": None, "latency_ms": None}
         if session is not None:
             self._bind()
@@ -183,6 +202,12 @@ class VisionClip(Source):
         default_sub = DATA_DIR / ("sublabels_clip.npz" if is_main else "sublabels_clip2.npz")
         ids, mat = load_text_vectors(os.getenv(f"{prefix}_TEXT_PATH") or default_txt)
         sub_items, sub_mat = load_sublabels(os.getenv(f"{prefix}_SUBLABELS_PATH") or default_sub)
+        env_lb = os.getenv("PREPROC_LETTERBOX")
+        letterbox = (
+            env_lb.strip().lower() in ("1", "true", "yes", "on")
+            if env_lb is not None
+            else get_settings().preproc_letterbox
+        )
         return cls(
             os.getenv(f"{prefix}_MODEL_PATH"),
             ids,
@@ -196,6 +221,7 @@ class VisionClip(Source):
             sub_mat=sub_mat,
             sublabel_alpha=float(os.getenv(f"{prefix}_SUBLABEL_ALPHA", str(DEFAULT_SUBLABEL_ALPHA))),
             expected_sha256=os.getenv(f"{prefix}_MODEL_SHA256", ""),
+            letterbox=letterbox,
         )
 
     @property
@@ -236,7 +262,12 @@ class VisionClip(Source):
                        "latency_ms": None}
 
     def _preprocess(self, prepared: PreparedImage) -> np.ndarray:
-        arr = np.asarray(prepared.image.resize((self.size, self.size)), dtype=np.float32) / 255.0
+        img = (
+            _letterbox(prepared.image, self.size, self._pad_rgb)
+            if self.letterbox
+            else prepared.image.resize((self.size, self.size))
+        )
+        arr = np.asarray(img, dtype=np.float32) / 255.0
         arr = ((arr - self._mean) / self._std).transpose(2, 0, 1)
         return np.ascontiguousarray(arr[np.newaxis, ...], dtype=np.float32)
 
@@ -267,8 +298,6 @@ class VisionClip(Source):
             reason = "model_not_loaded"
         else:
             try:
-                from PIL import Image
-
                 img = Image.linear_gradient("L").resize((self.size, self.size)).convert("RGB")
                 top = self._infer(PreparedImage(img, "selftest"))
                 if not top or not 0.0 < sum(t["score"] for t in top) <= 1.01:

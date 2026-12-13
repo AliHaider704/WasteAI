@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     ok_partial_min: float = Field(0.55, gt=0, le=1)
     pipeline_ver: str = "v1"
     onnx_sequential: bool = True
+    preproc_letterbox: bool = True
+    hierarchical_v1: bool = False
     clip_enabled: bool = False
     clip2_enabled: bool = False
     # Per-client /classify limit per minute (event mode raises it, A34). Default unchanged.
