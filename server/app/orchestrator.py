@@ -3,6 +3,7 @@ import asyncio
 import inspect
 import logging
 import time
+from weakref import WeakKeyDictionary
 
 from app import aggregator, catalog, mapper, mapper_v2, policy, weighting
 from app.config import get_settings
@@ -14,6 +15,17 @@ LOG = logging.getLogger("wasteai.health")
 TIMEOUT = 15.0
 ALT_SHOWN = 2
 REASON_MIN = aggregator.ALT_MIN
+_ONNX_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = WeakKeyDictionary()
+
+
+def _onnx_lock() -> asyncio.Lock:
+    """Process-wide per-loop lock capping concurrent local ONNX execution to 1 request."""
+    loop = asyncio.get_running_loop()
+    lock = _ONNX_LOCKS.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _ONNX_LOCKS[loop] = lock
+    return lock
 
 
 class AllSourcesFailed(Exception):
@@ -230,7 +242,11 @@ class Orchestrator:
             other_stage = [(i, n, s) for i, (n, s) in enumerate(stage1) if n not in ("local_onnx", "clip")]
 
             async def _run_locals():
-                return [(idx, await _timed(n, s, data, timings, sublabels)) for idx, n, s in local_stage]
+                async with _onnx_lock():
+                    return [
+                        (idx, await _timed(n, s, data, timings, sublabels))
+                        for idx, n, s in local_stage
+                    ]
 
             async def _run_other(idx, n, s):
                 return [(idx, await _timed(n, s, data, timings, sublabels))]

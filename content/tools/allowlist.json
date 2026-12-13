@@ -17,7 +17,7 @@
   ],
   "brands": [
     "SigLIP2-Large",
-    "CLIP ViT-Large",
+    "MobileCLIP2-S3",
     "Azure AI Vision",
     "ReciclAPI",
     "Gemini"

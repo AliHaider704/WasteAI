@@ -13,7 +13,7 @@
   "f.status.state.disabled": "Disabled",
   "f.status.state.unknown": "Unknown",
   "f.status.src.clip": "SigLIP2-Large (Primary local)",
-  "f.status.src.local_onnx": "CLIP ViT-Large (Secondary local)",
+  "f.status.src.local_onnx": "MobileCLIP2-S3 (Secondary local)",
   "f.status.src.azure": "Azure AI Vision",
   "f.status.src.reciclapi": "ReciclAPI",
   "f.status.src.llm": "Optional Cloud AI"

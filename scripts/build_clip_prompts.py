@@ -225,19 +225,24 @@ PROMPTS = {
 
 
 def encode(session, tok, texts: list[str], eos_id: int | None) -> np.ndarray:
+    in_names = [i.name for i in session.get_inputs()]
     encs = tok.encode_batch(texts)
-    ids_list = []
+    ids_list, mask_list = [], []
     for e in encs:
         ids = list(e.ids)
         if eos_id is not None and eos_id not in ids:
-            # Put eos right before padding if needed
-            pass
+            ids[-1] = eos_id
         ids_list.append(ids)
-    arr = np.asarray(ids_list, dtype=np.int64)
-    in_name = session.get_inputs()[0].name
-    outs = session.run(None, {in_name: arr})
+        mask_list.append(list(e.attention_mask))
+    feed = {"input_ids": np.asarray(ids_list, dtype=np.int64)}
+    if "attention_mask" in in_names:
+        feed["attention_mask"] = np.asarray(mask_list, dtype=np.int64)
+    outs = session.run(None, feed)
     # Prefer 2D pooled output
-    vec = next((np.asarray(o, dtype=np.float32) for o in outs if np.asarray(o).ndim == 2), np.asarray(outs[0], dtype=np.float32))
+    vec = next(
+        (np.asarray(o, dtype=np.float32) for o in outs if np.asarray(o).ndim == 2),
+        np.asarray(outs[0], dtype=np.float32),
+    )
     return vec / (np.linalg.norm(vec, axis=1, keepdims=True) + 1e-12)
 
 
@@ -252,21 +257,26 @@ def main(argv: list[str] | None = None) -> int:
     import onnxruntime as ort
     from tokenizers import Tokenizer
 
-    wanted = {c["id"] for c in json.loads((ROOT / "contract" / "categories.json").read_text("utf-8"))["categories"]}
+    cats_json = json.loads((ROOT / "contract" / "categories.json").read_text("utf-8"))
+    wanted = {c["id"] for c in cats_json["categories"]}
     if wanted != set(PROMPTS):
         print("FAIL: prompts do not match categories:", sorted(wanted ^ set(PROMPTS)))
         return 1
     tok = Tokenizer.from_file(str(a.tokenizer))
     tok.enable_padding(length=a.context)
     tok.enable_truncation(a.context)
-    eos_id = tok.token_to_id("<eos>")
+    eos_id = tok.token_to_id("<eos>") or tok.token_to_id("<|endoftext|>")
     print("Tokenizer sample ids:", tok.encode(PROMPTS["plastic_pet"][0]).ids[:16], "eos_id:", eos_id)
     sess = ort.InferenceSession(str(a.text_model), providers=["CPUExecutionProvider"])
     cats = {}
     for cid, texts in sorted(PROMPTS.items()):
         v = encode(sess, tok, texts, eos_id).mean(axis=0)
         cats[cid] = [round(float(x), 6) for x in v / (np.linalg.norm(v) + 1e-12)]
-    a.out.write_text(json.dumps({"_path": "server/data/clip_text.json", "model": a.model_name,
+    try:
+        rel_path = a.out.resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        rel_path = a.out.name
+    a.out.write_text(json.dumps({"_path": rel_path, "model": a.model_name,
                                  "categories": cats}) + "\n", "utf-8")
     print(f"wrote {len(cats)} category vectors (dim {len(next(iter(cats.values())))}) -> {a.out}")
     return 0

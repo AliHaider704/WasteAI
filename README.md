@@ -10,7 +10,7 @@
 [![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-CPU%20INT8-005ced)](https://onnxruntime.ai/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-WasteAI classifies a photo of an everyday waste item into one of 26 actionable bins, translates 650 fine-grained object descriptions into Modern Standard Arabic and English, flags hazardous materials safely, and explains every classification decision with an interactive reasoning graph.
+WasteAI classifies a photo of an everyday waste item into one of 26 actionable bins, translates 660 fine-grained object descriptions into Modern Standard Arabic and English, flags hazardous materials safely, and explains every classification decision with an interactive reasoning graph.
 
 **Live service:** [wasteai.duckdns.org](https://wasteai.duckdns.org/)
 
@@ -43,8 +43,8 @@ WasteAI classifies a photo of an everyday waste item into one of 26 actionable b
 flowchart LR
     U[Browser UI<br/>RTL Arabic & LTR English] -->|POST /api/v1/classify| API[FastAPI Server<br/>Nginx TLS + rate limits]
     API --> L1[SigLIP2-Large-256 INT8<br/>weight: 0.45]
-    API --> L2[CLIP-ViT-Large-14<br/>weight: 0.45]
-    L1 & L2 --> SUB[650 Bilingual Sub-Labels<br/>float16 .npz match < 2 ms]
+    API --> L2[MobileCLIP2-S3 FP32<br/>weight: 0.45]
+    L1 & L2 --> SUB[660 Bilingual Sub-Labels<br/>float16 .npz match < 2 ms]
     L1 & L2 --> GATE{Consensus<br/>OK?}
     GATE -->|Full or safe partial match| AGG[Weighted Aggregator &<br/>Extreme Hazard Fail-Safe >= 0.85]
     GATE -->|Uncertain / Disagreement| AZ[Azure AI Vision Cascade<br/>weight: 0.55]
@@ -76,7 +76,7 @@ Evaluated on **30 held-out Kaggle test images** across 10 classes (3 per class, 
 | Automated test suite & CI gates | `166` `pytest` tests + `10 / 10` CI checks passing |
 
 **Why these trade-offs?**
-1. **Dual-Giant ONNX over generative VLMs:** Quantized `SigLIP2-Large` + `CLIP-ViT-Large` answer in ~1.8s on a 2-OCPU ARM64 CPU; a benchmarked `Qwen2.5-VL-3B` local prototype timed out at 29-60s per image.
+1. **Dual-Giant ONNX over generative VLMs:** Quantized `SigLIP2-Large` + `MobileCLIP2-S3` answer in ~1.36s on a 2-OCPU ARM64 CPU; a benchmarked `Qwen2.5-VL-3B` local prototype timed out at 29-60s per image.
 2. **Local-first cascade (`AZURE_CASCADE_ONLY=true`):** Local encoders resolve ~70% of clear frames free of cloud cost while `Azure AI Vision` acts as a `0.55`-weighted referee strictly on ambiguous items.
 3. **2-of-3 consensus + extreme hazard guard (`aggregator.py`):** Prevents a single confused encoder from forcing "Not sure" when the other two sources agree (`maj_score >= 0.65`), while blocking minority hijacks and single-source extreme hazards (`>= 0.85`).
 4. **Budgeted vanilla frontend:** Avoiding frameworks keeps the initial eager load under `50 KB gzip` and enforces `< 12.3 KB gzip` per lazy feature module in CI.
@@ -157,7 +157,7 @@ Maintained by **Ali Hayder** ([`@AliHaider704`](https://github.com/AliHaider704)
 | Component | Upstream / Asset | License |
 | --- | --- | --- |
 | Primary vision encoder | `onnx-community/siglip2-large-patch16-256-ONNX` (INT8) | Apache-2.0 |
-| Secondary vision encoder | `Xenova/clip-vit-large-patch14` (quantized ONNX) | MIT |
+| Secondary vision encoder | `AX1Y2JP/MobileCLIP2-S3-ONNX` (FP32 ONNX) | Apple AMLR (non-commercial research) |
 | Optional cascade fallback | Azure AI Vision F0 (`uaenorth`) | Service terms |
 | Fonts | IBM Plex Sans, IBM Plex Sans Arabic, Newsreader, Noto Naskh Arabic | SIL OFL 1.1 |
 | UI & category icons | Lucide & custom WasteAI SVG pictograms | ISC / MIT |

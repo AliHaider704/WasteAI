@@ -9,9 +9,9 @@ WasteAI avoids generative VLMs in the hot request path because large autoregress
 
 | Role | Engine / Artifact | Runtime Weight | Latency (Oracle ARM64) |
 | --- | --- | --- | --- |
-| Primary local encoder (`clip`) | `onnx-community/siglip2-large-patch16-256-ONNX` (INT8, `CLIP_TEMP=120.0`) | `0.45` | ~770-880 ms |
-| Secondary local encoder (`local_onnx`) | `Xenova/clip-vit-large-patch14` (quantized, `CLIP2_TEMP=140.0`) | `0.45` | ~740-800 ms |
-| Fine-grained label matcher | 650 bilingual Arabic/English sub-labels (`sublabels.json`, float16 `.npz`) | Cosine match (`< 2 ms`) | `< 2 ms` |
+| Primary local encoder (`clip`) | `onnx-community/siglip2-large-patch16-256-ONNX` (INT8, `CLIP_TEMP=120.0`) | `0.45` | ~793 ms (2t) |
+| Secondary local encoder (`local_onnx`) | `AX1Y2JP/MobileCLIP2-S3-ONNX` (FP32, `CLIP2_TEMP=140.0`, Apple AMLR research weights) | `0.45` | ~547 ms (2t) |
+| Fine-grained label matcher | 660 bilingual Arabic/English sub-labels (`sublabels.json`, float16 `.npz`) | Cosine match (`< 2 ms`) | `< 2 ms` |
 | Disagreement referee (`azure`) | Azure AI Vision (`uaenorth`, `AZURE_CASCADE_ONLY=true`) | `0.55` | ~730-1230 ms |
 
 ## Intended Use and Scope
@@ -44,5 +44,5 @@ Evaluated on 30 held-out Kaggle test photos across 10 classes (3 per class, unca
 
 1. **Resin code ambiguity:** Recycled polymers (`PET`, `HDPE`, `PP`) look visually identical without seeing molded recycling stamps; low-confidence plastics fall back to `plastic_unknown`.
 2. **Bagged food:** Organic waste wrapped tightly in clear film bags tends to score highest as `plastic_ldpe` because visual appearance reflects the outer film.
-3. **Rescaled per-category prompts:** Updated food/bakery prompts in `scripts/build_clip_prompts.py` require re-encoding `server/data/clip_text.json` with the Hugging Face text encoder (queued where HF cache is present).
+3. **Weight licensing boundary:** WasteAI application code is MIT-licensed; `MobileCLIP2-S3` ONNX weights carry Apple's `apple-amlr` non-commercial research license (suitable for academic/public-good deployment, not commercial resale).
 4. **Degraded illumination and mixed piles:** Blurry, dark, or multi-object frames surface `alternatives` and collapse safely to `uncertain` rather than guessing confidently.

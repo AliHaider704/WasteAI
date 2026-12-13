@@ -1,7 +1,7 @@
 {
   "_path": "frontend/i18n/source_names.json",
   "clip": "SigLIP2-Large",
-  "local_onnx": "CLIP ViT-Large",
+  "local_onnx": "MobileCLIP2-S3",
   "azure": "Azure AI Vision",
   "reciclapi": "ReciclAPI",
   "llm": "Gemini"

@@ -20,6 +20,8 @@ _CLIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32)
 _CLIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32)
 _SIGLIP_MEAN = np.array([0.5, 0.5, 0.5], dtype=np.float32)
 _SIGLIP_STD = np.array([0.5, 0.5, 0.5], dtype=np.float32)
+_UNIT_MEAN = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+_UNIT_STD = np.array([1.0, 1.0, 1.0], dtype=np.float32)
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 DEFAULT_TEXT_PATH = DATA_DIR / "clip_text.json"
 DEFAULT_SUBLABELS_META = DATA_DIR / "sublabels.json"
@@ -185,7 +187,12 @@ class VisionClip(Source):
         self._sub_items = sub_items or []
         self._sub_mat = sub_mat
         self.sublabel_alpha = float(sublabel_alpha)
-        mean_std = (_SIGLIP_MEAN, _SIGLIP_STD) if self.norm == "siglip" else (_CLIP_MEAN, _CLIP_STD)
+        if self.norm == "siglip":
+            mean_std = (_SIGLIP_MEAN, _SIGLIP_STD)
+        elif self.norm == "unit":
+            mean_std = (_UNIT_MEAN, _UNIT_STD)
+        else:
+            mean_std = (_CLIP_MEAN, _CLIP_STD)
         self._mean, self._std = mean_std
         self._pad_rgb = tuple(int(round(float(m) * 255)) for m in self._mean)
         self.health = {"status": "down", "reason": "not_loaded", "checked_at": None, "latency_ms": None}
