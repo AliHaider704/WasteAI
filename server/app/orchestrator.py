@@ -46,17 +46,28 @@ def _pairs(top) -> list[tuple[str, float]]:
     return out
 
 
-async def _call(name: str, src, data: bytes, sublabels: dict[str, dict]):
+async def _call(name: str, src, data: bytes, sublabels: dict[str, dict],
+                embeddings: dict[str, object] | None = None):
+    embed_fn = getattr(src, "embed_and_classify", None)
     rich = getattr(src, "classify_rich", None)
-    fn = rich if rich is not None else next(
-        (getattr(src, m) for m in ("classify", "predict", "run") if hasattr(src, m)), None
+    fn = embed_fn if (embed_fn is not None and embeddings is not None) else (
+        rich if rich is not None else next(
+            (getattr(src, m) for m in ("classify", "predict", "run") if hasattr(src, m)), None
+        )
     )
     try:
         res = fn(data)
         if inspect.isawaitable(res):
             res = await asyncio.wait_for(res, TIMEOUT)
-        if rich is not None and isinstance(res, tuple):
-            res, subs = res
+        if isinstance(res, tuple):
+            if len(res) == 3:
+                res, subs, emb = res
+                if embeddings is not None and emb is not None:
+                    embeddings[name] = emb
+            elif len(res) == 2:
+                res, subs = res
+            else:
+                subs = None
             if subs:
                 sublabels[name] = subs
         pairs = _pairs(_get(res, "top", []))
@@ -65,10 +76,11 @@ async def _call(name: str, src, data: bytes, sublabels: dict[str, dict]):
         return name, False, []
 
 
-async def _timed(name: str, src, data: bytes, timings: dict, sublabels: dict[str, dict]):
+async def _timed(name: str, src, data: bytes, timings: dict, sublabels: dict[str, dict],
+                 embeddings: dict[str, object] | None = None):
     """Run one source call and record its duration (monotonic clock, ms)."""
     t = time.perf_counter()
-    res = await _call(name, src, data, sublabels)
+    res = await _call(name, src, data, sublabels, embeddings)
     timings[name] = max(0, int((time.perf_counter() - t) * 1000))
     return res
 
@@ -125,8 +137,10 @@ def _hazard_warning(cats: dict) -> list[str]:
 
 
 class Orchestrator:
-    def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI, llm=None, clip=None) -> None:
+    def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
+                 llm=None, clip=None, sup_head=None) -> None:
         self.local, self.azure, self.recicl, self.llm = local, azure, recicl, llm
+        self.sup_head = sup_head
         self.sources = []
         if local is not None:
             self.sources.append(("local_onnx", local))
@@ -231,6 +245,7 @@ class Orchestrator:
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
         sublabels: dict[str, dict] = {}
+        embeddings: dict[str, object] = {}
         local_obj = getattr(self, "local", None)
         has_local = any(n in ("local_onnx", "clip") for n, _ in self.sources)
         cascade_azure = bool(get_settings().azure_cascade_only) and has_local
@@ -244,12 +259,12 @@ class Orchestrator:
             async def _run_locals():
                 async with _onnx_lock():
                     return [
-                        (idx, await _timed(n, s, data, timings, sublabels))
+                        (idx, await _timed(n, s, data, timings, sublabels, embeddings))
                         for idx, n, s in local_stage
                     ]
 
             async def _run_other(idx, n, s):
-                return [(idx, await _timed(n, s, data, timings, sublabels))]
+                return [(idx, await _timed(n, s, data, timings, sublabels, embeddings))]
 
             batches = await asyncio.gather(
                 *([_run_locals()] if local_stage else []),
@@ -258,13 +273,23 @@ class Orchestrator:
             indexed = sorted((item for batch in batches for item in batch), key=lambda x: x[0])
             results = [res for _, res in indexed]
         else:
-            results = await asyncio.gather(*[_timed(n, s, data, timings, sublabels) for n, s in stage1])
+            results = await asyncio.gather(
+                *[_timed(n, s, data, timings, sublabels, embeddings) for n, s in stage1]
+            )
         cats = catalog.by_id(lang)
         usable = {}
         for name, ok, pairs in results:
             scores = _score(pairs, name, local_obj) if ok else {}
             if scores:
                 usable[name] = scores
+        sup_head = getattr(self, "sup_head", None)
+        if sup_head is not None and sup_head.ready and "clip" in usable and "local_onnx" in usable:
+            blended = sup_head.blend(
+                embeddings.get("clip"), embeddings.get("local_onnx"),
+                usable["clip"], usable["local_onnx"], get_settings().sup_head_alpha,
+            )
+            if blended is not None:
+                usable["clip"], usable["local_onnx"] = blended
         first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 
         # Local-first cascade: call Azure only if local failed, disagreed, or stayed uncertain
@@ -365,10 +390,21 @@ def _build_clip(prefix: str = "CLIP", name: str = "clip"):
         return None
 
 
+def _build_sup_head():
+    """Load Wave 2A supervised NumPy head when SUP_HEAD_ENABLED=true."""
+    try:
+        from app.sources.vision_head import VisionHead
+
+        return VisionHead.from_env()
+    except Exception:
+        return None
+
+
 def build_orchestrator() -> Orchestrator:
     local = _build_clip(prefix="CLIP2", name="local_onnx")
     return Orchestrator(local, VisionAzure.from_env(), VisionReciclAPI.from_env(),
-                        VisionLLM.from_env(), _build_clip(prefix="CLIP", name="clip"))
+                        VisionLLM.from_env(), _build_clip(prefix="CLIP", name="clip"),
+                        sup_head=_build_sup_head())
 
 
 def get_orchestrator(app) -> Orchestrator:

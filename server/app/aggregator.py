@@ -148,14 +148,15 @@ def decide(scores: dict[str, dict[str, float]],
     scores = {k: v for k, v in scores.items() if v}
     if not scores:
         raise ValueError("no source scores")
-    scores = weighting.cloud_override(scores, strengths)
-    combined = calibrate(combine(scores, strengths))
-    ranked = sorted(combined.items(), key=lambda kv: (-kv[1], kv[0]))
-    top_id, top_score = ranked[0]
-    agreement = agreement_of(scores)
     from .config import get_settings
 
     st = get_settings()
+    scores = weighting.cloud_override(scores, strengths)
+    cal_t = st.agg_temperature if st.agg_temperature != 1.0 else TEMPERATURE
+    combined = calibrate(combine(scores, strengths), cal_t)
+    ranked = sorted(combined.items(), key=lambda kv: (-kv[1], kv[0]))
+    top_id, top_score = ranked[0]
+    agreement = agreement_of(scores)
     pol = policy.params(OK_MIN, SINGLE_OK_MIN) if policy.enabled() else None
     ok_min, single_min = (pol.ok_min, pol.single_ok_min) if pol else (OK_MIN, SINGLE_OK_MIN)
     hazards = [(c, s) for c, s in ranked if c in HAZARD_IDS and s >= HAZARD_MIN]

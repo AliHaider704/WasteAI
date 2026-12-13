@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     hierarchical_v1: bool = False
     clip_enabled: bool = False
     clip2_enabled: bool = False
+    sup_head_enabled: bool = False
+    sup_head_alpha: float = Field(0.85, ge=0, le=1)
+    agg_temperature: float = Field(1.0, gt=0, le=10)
     # Per-client /classify limit per minute (event mode raises it, A34). Default unchanged.
     rate_classify_per_min: int = Field(10, ge=1, le=600)
     max_image_bytes: int = 2 * 1024 * 1024

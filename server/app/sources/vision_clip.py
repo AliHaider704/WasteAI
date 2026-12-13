@@ -288,13 +288,17 @@ class VisionClip(Source):
             self._sub_items, self._sub_mat, self.temperature, self.sublabel_alpha,
         )
 
-    def _infer_with_sublabels(self, prepared: PreparedImage) -> tuple[list[dict], dict[str, dict]]:
+    def _infer_full(self, prepared: PreparedImage) -> tuple[list[dict], dict[str, dict], np.ndarray]:
         emb = self._embed(prepared)
         top = zero_shot_hybrid(
             emb, self.ids, self.mat,
             self._sub_items, self._sub_mat, self.temperature, self.sublabel_alpha,
         )
         subs = match_sublabels(emb, self._sub_items, self._sub_mat, {t["label"] for t in top})
+        return top, subs, emb
+
+    def _infer_with_sublabels(self, prepared: PreparedImage) -> tuple[list[dict], dict[str, dict]]:
+        top, subs, _ = self._infer_full(prepared)
         return top, subs
 
     def selftest(self) -> dict:
@@ -327,10 +331,17 @@ class VisionClip(Source):
 
     async def classify_rich(self, prepared: PreparedImage) -> tuple[SourceResult, dict[str, dict]]:
         """Classify and also return best granular sub-label per top category."""
+        res, subs, _ = await self.embed_and_classify(prepared)
+        return res, subs
+
+    async def embed_and_classify(
+        self, prepared: PreparedImage
+    ) -> tuple[SourceResult, dict[str, dict], np.ndarray | None]:
+        """Classify once and return (result, sublabels, raw_embedding) without double inference."""
         if not self.ready:
-            return SourceResult(self.name, False, error="model_not_loaded"), {}
+            return SourceResult(self.name, False, error="model_not_loaded"), {}, None
         try:
-            top, subs = await asyncio.to_thread(self._infer_with_sublabels, prepared)
+            top, subs, emb = await asyncio.to_thread(self._infer_full, prepared)
         except Exception as exc:
-            return SourceResult(self.name, False, error=type(exc).__name__), {}
-        return SourceResult(self.name, True, top), subs
+            return SourceResult(self.name, False, error=type(exc).__name__), {}, None
+        return SourceResult(self.name, True, top), subs, emb
