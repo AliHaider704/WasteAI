@@ -138,9 +138,10 @@ def _hazard_warning(cats: dict) -> list[str]:
 
 class Orchestrator:
     def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
-                 llm=None, clip=None, sup_head=None) -> None:
+                 llm=None, clip=None, sup_head=None, knn_bank=None) -> None:
         self.local, self.azure, self.recicl, self.llm = local, azure, recicl, llm
         self.sup_head = sup_head
+        self.knn_bank = knn_bank
         self.sources = []
         if local is not None:
             self.sources.append(("local_onnx", local))
@@ -282,14 +283,32 @@ class Orchestrator:
             scores = _score(pairs, name, local_obj) if ok else {}
             if scores:
                 usable[name] = scores
+        zs_clip = usable.get("clip")
+        zs_local = usable.get("local_onnx")
+        knn_bank = getattr(self, "knn_bank", None)
+        knn_match = (
+            knn_bank.query(embeddings.get("clip"), embeddings.get("local_onnx"))
+            if (knn_bank is not None and knn_bank.ready and "clip" in usable and "local_onnx" in usable)
+            else None
+        )
         sup_head = getattr(self, "sup_head", None)
-        if sup_head is not None and sup_head.ready and "clip" in usable and "local_onnx" in usable:
+        if (
+            sup_head is not None and sup_head.ready and "clip" in usable and "local_onnx" in usable
+            and not (knn_bank is not None and knn_bank.overrides_sup_head(knn_match))
+        ):
             blended = sup_head.blend(
                 embeddings.get("clip"), embeddings.get("local_onnx"),
                 usable["clip"], usable["local_onnx"], get_settings().sup_head_alpha,
             )
             if blended is not None:
                 usable["clip"], usable["local_onnx"] = blended
+        if knn_match is not None and knn_bank is not None:
+            k_blended = knn_bank.blend(
+                knn_match, usable["clip"], usable["local_onnx"],
+                zs_clip or {}, zs_local or {}, get_settings().knn_alpha,
+            )
+            if k_blended is not None:
+                usable["clip"], usable["local_onnx"] = k_blended
         first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 
         # Local-first cascade: call Azure only if local failed, disagreed, or stayed uncertain
@@ -400,11 +419,21 @@ def _build_sup_head():
         return None
 
 
+def _build_knn_bank():
+    """Load Wave 2B offline kNN prototype bank when KNN_ENABLED=true."""
+    try:
+        from app.sources.knn_bank import KnnBank
+
+        return KnnBank.from_env()
+    except Exception:
+        return None
+
+
 def build_orchestrator() -> Orchestrator:
     local = _build_clip(prefix="CLIP2", name="local_onnx")
     return Orchestrator(local, VisionAzure.from_env(), VisionReciclAPI.from_env(),
                         VisionLLM.from_env(), _build_clip(prefix="CLIP", name="clip"),
-                        sup_head=_build_sup_head())
+                        sup_head=_build_sup_head(), knn_bank=_build_knn_bank())
 
 
 def get_orchestrator(app) -> Orchestrator:
