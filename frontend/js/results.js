@@ -152,11 +152,14 @@ function whyPanel(result) {
   });
   details.append(list);
   const ev = result.evidence;
-  const hasCloud = (result.sources || []).some((s) => s.ok && !["clip", "local_onnx", "student"].includes(s.name));
+  const localNames = ["clip", "local_onnx", "student"];
+  const hasCloud = (result.sources || []).some((s) => s.ok && !localNames.includes(s.name));
+  const localOk = (result.sources || []).filter((s) => s.ok && localNames.includes(s.name)).length;
   if (hasCloud && ev && typeof ev.cloud_share === "number") {
     details.append(el("p", "muted", ev.cloud_share >= 0.5 ? "why.strong_cloud" : "why.weak_cloud"));
-  } else if ((result.sources || []).some((s) => s.ok && ["clip", "local_onnx", "student"].includes(s.name))) {
-    details.append(el("p", "muted", "why.local_dual"));
+  } else if (!hasCloud && localOk > 0) {
+    const onlyStudent = localOk === 1 && (result.sources || []).some((s) => s.ok && s.name === "student");
+    details.append(el("p", "muted", onlyStudent ? "why.local_fast" : "why.local_dual"));
   }
   return details;
 }

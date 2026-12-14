@@ -207,53 +207,50 @@ class Orchestrator:
     def _build_reasons(self, d, is_ok: bool, results, sublabels: dict, lang: str,
                        local_obj=None) -> list[str]:
         """Build filtered diagram reasons (>= REASON_MIN, max ALT_SHOWN per source)."""
-        if local_obj is None:
-            local_obj = getattr(self, "local", None)
+        local_obj = getattr(self, "local", None) if local_obj is None else local_obj
         reason: list[str] = []
         targets = [d.category_id] if (is_ok and d.category_id) else []
         if d.fallback:
             targets = [c for c, _ in d.alternatives]
         elif not targets:
-            if d.hazard_id:
-                targets.append(d.hazard_id)
-            for c, _ in d.alternatives[:ALT_SHOWN]:
-                if c not in targets:
-                    targets.append(c)
+            targets = ([d.hazard_id] if d.hazard_id else []) + [
+                c for c, _ in d.alternatives[:ALT_SHOWN] if c != d.hazard_id
+            ]
         lkey = "ar" if lang == "ar" else "en"
+
+        def _lbl(src_name: str, cat: str) -> str:
+            sub = (sublabels.get(src_name) or {}).get(cat)
+            return sub.get(lkey) if isinstance(sub, dict) and sub.get(lkey) else cat
+
         for name, ok, pairs in results:
             if not ok or not pairs:
                 continue
             kept = sorted(
-                [(lb, sc) for lb, sc in pairs if sc >= REASON_MIN],
-                key=lambda x: x[1],
-                reverse=True,
+                ((lb, sc) for lb, sc in pairs if sc >= REASON_MIN),
+                key=lambda x: x[1], reverse=True,
             )
             if not kept:
                 continue
             src_reasons: list[str] = []
             if _is_identity_source(name, local_obj):
-                for t in targets:
-                    if any(lb == t for lb, _ in kept):
-                        sub = (sublabels.get(name) or {}).get(t)
-                        lbl = sub.get(lkey) if isinstance(sub, dict) else None
-                        src_reasons.append(f"{name}:{lbl or t}>{t}")
-                if not src_reasons and not is_ok:
+                kept_ids = {lb for lb, _ in kept}
+                src_reasons = [f"{name}:{_lbl(name, t)}>{t}" for t in targets if t in kept_ids]
+                if not src_reasons:
                     top_lb = kept[0][0]
-                    sub = (sublabels.get(name) or {}).get(top_lb)
-                    lbl = sub.get(lkey) if isinstance(sub, dict) else None
-                    src_reasons.append(f"{name}:{lbl or top_lb}>{top_lb}")
+                    src_reasons.append(f"{name}:{_lbl(name, top_lb)}>{top_lb}")
             else:
                 for t in targets:
-                    for lb in mapper.matching_labels(kept, t):
-                        src_reasons.append(f"{name}:{lb}>{t}")
-                        if len(src_reasons) >= ALT_SHOWN:
-                            break
+                    src_reasons.extend(f"{name}:{lb}>{t}" for lb in mapper.matching_labels(kept, t))
                     if len(src_reasons) >= ALT_SHOWN:
                         break
+                if not src_reasons:
+                    mapped = mapper.map_labels(kept)
+                    top_c = max(mapped, key=mapped.get) if mapped else None
+                    if top_c:
+                        lbs = mapper.matching_labels(kept, top_c)[:1]
+                        src_reasons.extend(f"{name}:{lb}>{top_c}" for lb in lbs)
             reason.extend(src_reasons[:ALT_SHOWN])
-        if d.fallback:
-            reason.append("group_fallback")
-        return reason
+        return reason + (["group_fallback"] if d.fallback else [])
 
     def _build_response(self, d, results, timings: dict, sublabels: dict, cats: dict,
                         lang: str, request_id: str, t0: float, local_obj, ev=None) -> dict:

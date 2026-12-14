@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 
 from app import catalog
-from app.aggregator import HAZARD_IDS
+from app.aggregator import HAZARD_IDS, Decision
 from app.config import get_settings
 from app.conformal import DEFAULT_CALIB_PATH, ConformalGate, calibrate_stratified
 from app.imaging import PreparedImage
@@ -276,3 +276,40 @@ def test_student_and_conformal_sha256_fail_closed_and_rollback(monkeypatch, tmp_
     get_settings.cache_clear()
     assert VisionStudent.from_env() is None and ConformalGate.from_env() is None
     assert HAZARD_IDS
+
+
+def test_build_reasons_includes_all_running_models_even_when_dissenting_on_ok(monkeypatch):
+    monkeypatch.setenv("CONFORMAL_V1", "true")
+    monkeypatch.setenv("EARLY_EXIT_ENABLED", "true")
+    monkeypatch.setenv("STUDENT_TIER4_ALPHA", "0.70")
+    get_settings.cache_clear()
+    cats = _cats()
+    stu = _StubStudent(
+        _probs(cats, {"medical": 0.92, "plastic_pet": 0.02}),
+        subs={"medical": {"en": "syringe", "ar": "محقنة طبية"}},
+    )
+    clip = _CountingSource("clip", [{"label": "plastic_pet", "score": 0.80}])
+    loc = _CountingSource("local_onnx", [{"label": "paper", "score": 0.75}])
+    az = _CountingSource("azure", [])
+    az.enabled = False
+    rec = _CountingSource("reciclapi", [])
+    rec.enabled = False
+    orch = Orchestrator(loc, az, rec, None, clip=clip,
+                        student=stu, conformal=ConformalGate(data=_fake_calib(cats)))
+    out = asyncio.run(orch.run(_prep(), "en", "req-dissent-1"))
+    assert out["status"] == "ok" and out["category"]["id"] == "medical"
+    assert any(r.startswith("student:") for r in out["reason"])
+    assert any(r.startswith("clip:") for r in out["reason"])
+    assert any(r.startswith("local_onnx:") for r in out["reason"])
+
+    d_ok = Decision(
+        status="ok", category_id="glass", confidence=0.88,
+        alternatives=[], agreement="partial", hazard=False, hazard_id=None,
+    )
+    reasons = orch._build_reasons(
+        d_ok, True,
+        [("student", True, [("glass", 0.90)]), ("azure", True, [("cardboard box", 0.72)])],
+        {"student": {"glass": {"en": "glass bottle"}}}, "en", loc,
+    )
+    assert any(r.startswith("student:") for r in reasons)
+    assert any(r.startswith("azure:") for r in reasons)
