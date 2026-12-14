@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     student_tier4_alpha: float = Field(0.55, ge=0, le=1)
     conformal_v1: bool = False
     early_exit_enabled: bool = False
+    crop_enabled: bool = False
+    crop_alpha: float = Field(0.35, ge=0, le=1)
+    ocr_enabled: bool = False
+    ocr_alpha: float = Field(0.45, ge=0, le=1)
+    modal_fallback_enabled: bool = False
+    modal_timeout_s: float = Field(4.0, gt=0.2, le=4.0)
+    modal_alpha: float = Field(0.50, ge=0, le=1)
     # Per-client /classify limit per minute (event mode raises it, A34). Default unchanged.
     rate_classify_per_min: int = Field(10, ge=1, le=600)
     max_image_bytes: int = 2 * 1024 * 1024

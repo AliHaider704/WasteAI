@@ -142,12 +142,10 @@ def _hazard_warning(cats: dict) -> list[str]:
 class Orchestrator:
     def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
                  llm=None, clip=None, sup_head=None, knn_bank=None,
-                 student=None, conformal=None) -> None:
+                 student=None, conformal=None, wave4=None) -> None:
         self.local, self.azure, self.recicl, self.llm = local, azure, recicl, llm
-        self.sup_head = sup_head
-        self.knn_bank = knn_bank
-        self.student = student
-        self.conformal = conformal
+        self.sup_head, self.knn_bank = sup_head, knn_bank
+        self.student, self.conformal, self.wave4 = student, conformal, wave4
         self.sources = []
         if local is not None:
             self.sources.append(("local_onnx", local))
@@ -165,13 +163,12 @@ class Orchestrator:
         return getattr(self.local, "health", {}).get("status", "up")
 
     async def startup_selftests(self) -> dict:
-        """Run at startup: real local + student + clip inference + Azure check; logs status."""
-        if self.student is not None and hasattr(self.student, "selftest"):
-            await asyncio.to_thread(self.student.selftest)
-        if self.local is not None and hasattr(self.local, "selftest"):
-            await asyncio.to_thread(self.local.selftest)
-        if self.clip is not None and hasattr(self.clip, "selftest"):
-            await asyncio.to_thread(self.clip.selftest)
+        """Run at startup: real local + student + clip + wave4 checks; logs status."""
+        for src in (self.student, self.local, self.clip):
+            if src is not None and hasattr(src, "selftest"):
+                await asyncio.to_thread(src.selftest)
+        if self.wave4 is not None and hasattr(self.wave4, "selftests"):
+            await self.wave4.selftests()
         LOG.info("source_status", extra={"event": "source_status", "source_status": self.statuses()})
         return self.statuses()
 
@@ -187,6 +184,10 @@ class Orchestrator:
             out["clip"] = await asyncio.to_thread(self.clip.selftest)
         if self.student is not None and hasattr(self.student, "selftest"):
             out["student"] = await asyncio.to_thread(self.student.selftest)
+        if self.wave4 is not None and hasattr(self.wave4, "selftests"):
+            w4 = await self.wave4.selftests()
+            if w4:
+                out["wave4"] = w4
         return out
 
     def statuses(self) -> dict:
@@ -396,6 +397,14 @@ class Orchestrator:
                 sublabels["local_onnx"] = stu_subs
             local_obj = student
         first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
+        wave4 = getattr(self, "wave4", None)
+        if wave4 is not None and (first is None or first.status != "ok" or first.agreement != "full"):
+            ok_w4 = await wave4.refine_local(
+                data, usable, zs_clip or {}, zs_local or {}, student,
+                knn_match is not None, _onnx_lock, st.onnx_sequential, st.crop_alpha, st.ocr_alpha,
+            )
+            if ok_w4:
+                first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 
         # Local-first cascade: call Azure only if local failed, disagreed, or stayed uncertain
         need_azure = first is None or first.status != "ok" or first.agreement != "full"
@@ -415,6 +424,10 @@ class Orchestrator:
             LOG.warning("degraded", extra={
                 "event": "degraded", "request_id": request_id,
                 "source_status": {n: ok for n, ok, _ in results}})
+        if wave4 is not None and await wave4.try_modal(
+            data, usable, zs_clip or {}, zs_local or {}, first, st.modal_alpha
+        ):
+            first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 
         if (allow_cloud_llm and self.llm_active() and not (first and first.hazard)
                 and (first is None or first.status != "ok" or first.agreement == "none")):
@@ -426,13 +439,8 @@ class Orchestrator:
 
         if not usable:
             return {
-                "request_id": request_id,
-                "status": "uncertain",
-                "category": None,
-                "alternatives": [],
-                "agreement": "none",
-                "hazard": False,
-                "guidance": None,
+                "request_id": request_id, "status": "uncertain", "category": None,
+                "alternatives": [], "agreement": "none", "hazard": False, "guidance": None,
                 "sources": _source_items(results, timings, local_obj),
                 "elapsed_ms": int((time.perf_counter() - t0) * 1000),
             }
@@ -477,6 +485,7 @@ def build_orchestrator() -> Orchestrator:
         knn_bank=_build_opt("app.sources.knn_bank", "KnnBank"),
         student=_build_opt("app.sources.vision_student", "VisionStudent"),
         conformal=_build_opt("app.conformal", "ConformalGate"),
+        wave4=_build_opt("app.wave4", "Wave4Refiner"),
     )
 
 
