@@ -1,0 +1,54 @@
+{
+  "_path": "server/data/conformal_calib.json",
+  "version": 1,
+  "n_val": 1246,
+  "temperature": 2.35,
+  "categories": [
+    "battery",
+    "cardboard",
+    "carton_beverage",
+    "construction",
+    "ewaste_large",
+    "ewaste_small",
+    "general_residual",
+    "glass",
+    "hazardous_chemical",
+    "medical",
+    "metal_aluminum",
+    "metal_other",
+    "metal_steel",
+    "organic_food",
+    "organic_garden",
+    "paper",
+    "plastic_hdpe",
+    "plastic_ldpe",
+    "plastic_other",
+    "plastic_pet",
+    "plastic_pp",
+    "plastic_ps",
+    "plastic_pvc",
+    "plastic_unknown",
+    "textile",
+    "wood"
+  ],
+  "alphas": {
+    "medical": 0.02,
+    "hazard_other": 0.02,
+    "benign_class": 0.05,
+    "benign_group": 0.08
+  },
+  "quantiles": {
+    "q_medical": 0.944844,
+    "q_hazard_other": 0.99171,
+    "q_benign_class": 0.990248,
+    "q_benign_group": 0.858837
+  },
+  "min_exit_prob": 0.55,
+  "min_exit_margin": 0.15,
+  "val_coverage": {
+    "overall": 0.9615,
+    "medical": 0.9917,
+    "all_hazards": 0.9904,
+    "benign_group": 0.9218
+  }
+}

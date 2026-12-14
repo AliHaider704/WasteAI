@@ -1,5 +1,6 @@
 # File: server/app/orchestrator.py
 import asyncio
+import importlib
 import inspect
 import logging
 import time
@@ -94,7 +95,9 @@ def _is_identity_source(name: str, local_obj) -> bool:
     if name == "clip":
         return True
     if name == "local_onnx" and local_obj is not None:
-        return local_obj.__class__.__name__ == "VisionClip"
+        return local_obj.__class__.__name__ in ("VisionClip", "VisionStudent") or bool(
+            getattr(local_obj, "identity_labels", False)
+        )
     return False
 
 
@@ -138,10 +141,13 @@ def _hazard_warning(cats: dict) -> list[str]:
 
 class Orchestrator:
     def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
-                 llm=None, clip=None, sup_head=None, knn_bank=None) -> None:
+                 llm=None, clip=None, sup_head=None, knn_bank=None,
+                 student=None, conformal=None) -> None:
         self.local, self.azure, self.recicl, self.llm = local, azure, recicl, llm
         self.sup_head = sup_head
         self.knn_bank = knn_bank
+        self.student = student
+        self.conformal = conformal
         self.sources = []
         if local is not None:
             self.sources.append(("local_onnx", local))
@@ -159,7 +165,9 @@ class Orchestrator:
         return getattr(self.local, "health", {}).get("status", "up")
 
     async def startup_selftests(self) -> dict:
-        """Run at startup: real local + clip inference + cheap Azure check; logs source_status."""
+        """Run at startup: real local + student + clip inference + Azure check; logs status."""
+        if self.student is not None and hasattr(self.student, "selftest"):
+            await asyncio.to_thread(self.student.selftest)
         if self.local is not None and hasattr(self.local, "selftest"):
             await asyncio.to_thread(self.local.selftest)
         if self.clip is not None and hasattr(self.clip, "selftest"):
@@ -177,6 +185,8 @@ class Orchestrator:
         out = {"local_onnx": local, "azure": await self.azure.deep_check()}
         if self.clip is not None and hasattr(self.clip, "selftest"):
             out["clip"] = await asyncio.to_thread(self.clip.selftest)
+        if self.student is not None and hasattr(self.student, "selftest"):
+            out["student"] = await asyncio.to_thread(self.student.selftest)
         return out
 
     def statuses(self) -> dict:
@@ -193,9 +203,11 @@ class Orchestrator:
     def llm_active(self) -> bool:
         return self.llm is not None and bool(self.llm.enabled)
 
-    def _build_reasons(self, d, is_ok: bool, results, sublabels: dict, lang: str) -> list[str]:
+    def _build_reasons(self, d, is_ok: bool, results, sublabels: dict, lang: str,
+                       local_obj=None) -> list[str]:
         """Build filtered diagram reasons (>= REASON_MIN, max ALT_SHOWN per source)."""
-        local_obj = getattr(self, "local", None)
+        if local_obj is None:
+            local_obj = getattr(self, "local", None)
         reason: list[str] = []
         targets = [d.category_id] if (is_ok and d.category_id) else []
         if d.fallback:
@@ -242,14 +254,83 @@ class Orchestrator:
             reason.append("group_fallback")
         return reason
 
+    def _build_response(self, d, results, timings: dict, sublabels: dict, cats: dict,
+                        lang: str, request_id: str, t0: float, local_obj, ev=None) -> dict:
+        is_ok = d.status == "ok"
+        reason = self._build_reasons(d, is_ok, results, sublabels, lang, local_obj)
+        guide_id = d.category_id if is_ok else d.hazard_id
+        guidance = None
+        if guide_id:
+            g = cats.get(guide_id, {})
+            warnings = list(g.get("warnings", []))
+            if d.hazard_id and not warnings:
+                warnings = _hazard_warning(cats)
+            guidance = {"bin": g.get("bin", "special"), "summary": g.get("summary", ""),
+                        "steps": g.get("steps", []), "warnings": warnings}
+        category = None
+        if is_ok:
+            category = {"id": d.category_id, "name": cats.get(d.category_id, {}).get("name", d.category_id),
+                        "group": cats.get(d.category_id, {}).get("group", ""),
+                        "confidence": round(d.confidence, 2)}
+        out = {
+            "request_id": request_id,
+            "status": "ok" if is_ok else "uncertain",
+            "category": category,
+            "alternatives": [
+                {"id": c, "name": cats.get(c, {}).get("name", c), "confidence": round(v, 2)}
+                for c, v in d.alternatives[:ALT_SHOWN]
+            ],
+            "agreement": d.agreement,
+            "hazard": d.hazard,
+            "guidance": guidance,
+            "reason": reason,
+            "sources": _source_items(results, timings, local_obj),
+            "elapsed_ms": int((time.perf_counter() - t0) * 1000),
+        }
+        if ev:
+            out["evidence"] = ev
+        return out
+
     async def run(self, data, lang: str, request_id: str, allow_cloud_llm: bool = False) -> dict:
+        st = get_settings()
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
         sublabels: dict[str, dict] = {}
         embeddings: dict[str, object] = {}
         local_obj = getattr(self, "local", None)
-        has_local = any(n in ("local_onnx", "clip") for n, _ in self.sources)
-        cascade_azure = bool(get_settings().azure_cascade_only) and has_local
+        cats = catalog.by_id(lang)
+        student = getattr(self, "student", None)
+        stu_res, stu_subs, stu_probs, t_stu = None, {}, {}, 0
+        if student is not None and getattr(student, "ready", False):
+            ts = time.perf_counter()
+            try:
+                coro = student.classify_full(data)
+                if st.onnx_sequential:
+                    async with _onnx_lock():
+                        stu_res, stu_subs, stu_probs = await asyncio.wait_for(coro, TIMEOUT)
+                else:
+                    stu_res, stu_subs, stu_probs = await asyncio.wait_for(coro, TIMEOUT)
+            except Exception:
+                stu_res, stu_subs, stu_probs = None, {}, {}
+            t_stu = max(0, int((time.perf_counter() - ts) * 1000))
+            conformal = getattr(self, "conformal", None)
+            if (getattr(stu_res, "ok", False) and stu_probs and st.conformal_v1
+                    and st.early_exit_enabled and conformal is not None and conformal.ready):
+                v = conformal.evaluate(stu_probs)
+                if v.can_early_exit:
+                    ranked = sorted(stu_probs.items(), key=lambda kv: (-kv[1], kv[0]))
+                    alts = [(c, round(p, 4)) for c, p in ranked[1:] if p >= aggregator.ALT_MIN][:ALT_SHOWN]
+                    d_ex = aggregator.Decision(
+                        "ok", v.top_id, round(v.top_prob, 4), alts, "single_source", False, None
+                    )
+                    ex_res = [("local_onnx", True, _pairs(_get(stu_res, "top", [])))]
+                    return self._build_response(
+                        d_ex, ex_res, {"local_onnx": t_stu},
+                        {"local_onnx": stu_subs}, cats, lang, request_id, t0, student,
+                    )
+
+        has_local = any(n in ("local_onnx", "clip") for n, _ in self.sources) or bool(stu_probs)
+        cascade_azure = bool(st.azure_cascade_only) and has_local
         stage1 = [(n, s) for n, s in self.sources if not (cascade_azure and n == "azure")]
         deferred_azure = next((s for n, s in self.sources if cascade_azure and n == "azure"), None)
 
@@ -277,38 +358,43 @@ class Orchestrator:
             results = await asyncio.gather(
                 *[_timed(n, s, data, timings, sublabels, embeddings) for n, s in stage1]
             )
-        cats = catalog.by_id(lang)
-        usable = {}
-        for name, ok, pairs in results:
-            scores = _score(pairs, name, local_obj) if ok else {}
-            if scores:
-                usable[name] = scores
-        zs_clip = usable.get("clip")
-        zs_local = usable.get("local_onnx")
-        knn_bank = getattr(self, "knn_bank", None)
+        usable = {
+            name: scores
+            for name, ok, pairs in results
+            if ok and (scores := _score(pairs, name, local_obj))
+        }
+        zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
+        e_c, e_l = embeddings.get("clip"), embeddings.get("local_onnx")
+        knn_bank, sup_head = getattr(self, "knn_bank", None), getattr(self, "sup_head", None)
         knn_match = (
-            knn_bank.query(embeddings.get("clip"), embeddings.get("local_onnx"))
-            if (knn_bank is not None and knn_bank.ready and "clip" in usable and "local_onnx" in usable)
-            else None
+            knn_bank.query(e_c, e_l)
+            if (knn_bank is not None and knn_bank.ready and zs_clip and zs_local) else None
         )
-        sup_head = getattr(self, "sup_head", None)
-        if (
-            sup_head is not None and sup_head.ready and "clip" in usable and "local_onnx" in usable
-            and not (knn_bank is not None and knn_bank.overrides_sup_head(knn_match))
-        ):
-            blended = sup_head.blend(
-                embeddings.get("clip"), embeddings.get("local_onnx"),
-                usable["clip"], usable["local_onnx"], get_settings().sup_head_alpha,
-            )
-            if blended is not None:
-                usable["clip"], usable["local_onnx"] = blended
-        if knn_match is not None and knn_bank is not None:
-            k_blended = knn_bank.blend(
-                knn_match, usable["clip"], usable["local_onnx"],
-                zs_clip or {}, zs_local or {}, get_settings().knn_alpha,
-            )
-            if k_blended is not None:
-                usable["clip"], usable["local_onnx"] = k_blended
+        sup_veto = (knn_bank is not None and knn_bank.overrides_sup_head(knn_match)) or (
+            bool(stu_probs) and student is not None and student.overrides_sup_head(stu_probs)
+        )
+        if zs_clip and zs_local:
+            uc, ul = usable["clip"], usable["local_onnx"]
+            if sup_head is not None and sup_head.ready and not sup_veto:
+                uc, ul = sup_head.blend(e_c, e_l, uc, ul, st.sup_head_alpha) or (uc, ul)
+            if knn_match is not None and knn_bank is not None:
+                uc, ul = knn_bank.blend(knn_match, uc, ul, zs_clip, zs_local, st.knn_alpha) or (uc, ul)
+            if stu_probs and student is not None:
+                uc, ul = student.blend(
+                    stu_probs, uc, ul, zs_clip, zs_local, st.student_tier4_alpha,
+                    has_knn=knn_match is not None,
+                ) or (uc, ul)
+                for k, v in stu_subs.items():
+                    sublabels.setdefault("local_onnx", {}).setdefault(k, v)
+            usable["clip"], usable["local_onnx"] = uc, ul
+        elif stu_probs and student is not None and "local_onnx" not in usable and stu_res is not None:
+            usable["local_onnx"] = stu_probs
+            results = [r for r in results if r[0] != "local_onnx"]
+            results.append(("local_onnx", True, _pairs(_get(stu_res, "top", []))))
+            timings["local_onnx"] = t_stu
+            if stu_subs:
+                sublabels["local_onnx"] = stu_subs
+            local_obj = student
         first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 
         # Local-first cascade: call Azure only if local failed, disagreed, or stayed uncertain
@@ -351,46 +437,11 @@ class Orchestrator:
                 "elapsed_ms": int((time.perf_counter() - t0) * 1000),
             }
         d = aggregator.decide(usable, _strengths(results, usable, local_obj))
-        is_ok = d.status == "ok"
-
-        def brief(cid: str, score: float) -> dict:
-            return {"id": cid, "name": cats.get(cid, {}).get("name", cid),
-                    "confidence": round(score, 2)}
-
-        reason = self._build_reasons(d, is_ok, results, sublabels, lang)
-        guide_id = d.category_id if is_ok else d.hazard_id
-        guidance = None
-        if guide_id:
-            g = cats.get(guide_id, {})
-            warnings = list(g.get("warnings", []))
-            if d.hazard_id and not warnings:
-                warnings = _hazard_warning(cats)
-            guidance = {"bin": g.get("bin", "special"), "summary": g.get("summary", ""),
-                        "steps": g.get("steps", []), "warnings": warnings}
-        category = None
-        if is_ok:
-            category = {"id": d.category_id, "name": cats.get(d.category_id, {}).get("name", d.category_id),
-                        "group": cats.get(d.category_id, {}).get("group", ""),
-                        "confidence": round(d.confidence, 2)}
         winner = d.category_id or (d.alternatives[0][0] if d.alternatives else None)
         masses = {n: mapper_v2.map_labels_v2(p) for n, ok, p in results
                   if ok and n in usable and not _is_identity_source(n, local_obj)}
         ev = mapper_v2.evidence(masses, aggregator.weights(), winner) if masses else None
-        out = {
-            "request_id": request_id,
-            "status": "ok" if is_ok else "uncertain",
-            "category": category,
-            "alternatives": [brief(c, v) for c, v in d.alternatives[:ALT_SHOWN]],
-            "agreement": d.agreement,
-            "hazard": d.hazard,
-            "guidance": guidance,
-            "reason": reason,
-            "sources": _source_items(results, timings, local_obj),
-            "elapsed_ms": int((time.perf_counter() - t0) * 1000),
-        }
-        if ev:
-            out["evidence"] = ev
-        return out
+        return self._build_response(d, results, timings, sublabels, cats, lang, request_id, t0, local_obj, ev)
 
 
 def _build_clip(prefix: str = "CLIP", name: str = "clip"):
@@ -409,31 +460,24 @@ def _build_clip(prefix: str = "CLIP", name: str = "clip"):
         return None
 
 
-def _build_sup_head():
-    """Load Wave 2A supervised NumPy head when SUP_HEAD_ENABLED=true."""
+def _build_opt(mod_name: str, cls_name: str):
+    """Safely instantiate optional enhancement components via from_env()."""
     try:
-        from app.sources.vision_head import VisionHead
-
-        return VisionHead.from_env()
-    except Exception:
-        return None
-
-
-def _build_knn_bank():
-    """Load Wave 2B offline kNN prototype bank when KNN_ENABLED=true."""
-    try:
-        from app.sources.knn_bank import KnnBank
-
-        return KnnBank.from_env()
+        return getattr(importlib.import_module(mod_name), cls_name).from_env()
     except Exception:
         return None
 
 
 def build_orchestrator() -> Orchestrator:
     local = _build_clip(prefix="CLIP2", name="local_onnx")
-    return Orchestrator(local, VisionAzure.from_env(), VisionReciclAPI.from_env(),
-                        VisionLLM.from_env(), _build_clip(prefix="CLIP", name="clip"),
-                        sup_head=_build_sup_head(), knn_bank=_build_knn_bank())
+    return Orchestrator(
+        local, VisionAzure.from_env(), VisionReciclAPI.from_env(), VisionLLM.from_env(),
+        _build_clip(prefix="CLIP", name="clip"),
+        sup_head=_build_opt("app.sources.vision_head", "VisionHead"),
+        knn_bank=_build_opt("app.sources.knn_bank", "KnnBank"),
+        student=_build_opt("app.sources.vision_student", "VisionStudent"),
+        conformal=_build_opt("app.conformal", "ConformalGate"),
+    )
 
 
 def get_orchestrator(app) -> Orchestrator:
