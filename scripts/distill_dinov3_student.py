@@ -226,7 +226,7 @@ def run_distillation(args: argparse.Namespace) -> int:
         print(f"[teacher] extracting {kind} from {repo} on {len(paths)} images...", flush=True)
         if kind == "radio":
             tfm = transforms.Compose([transforms.Resize((256, 256)), transforms.ToTensor()])
-            model = AutoModel.from_pretrained(repo, trust_remote_code=True, torch_dtype=torch.float16).eval().to(device)
+            model = AutoModel.from_pretrained(repo, trust_remote_code=True).eval().to(device)
         else:
             tfm = transforms.Compose([transforms.Resize((256, 256)), transforms.ToTensor(),
                                       transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))])
@@ -237,9 +237,9 @@ def run_distillation(args: argparse.Namespace) -> int:
                         batch_size=args.teacher_batch, shuffle=False, num_workers=args.workers,
                         pin_memory=device.type == "cuda")
         feats = []
-        with torch.inference_mode():
+        with torch.inference_mode(), torch.amp.autocast("cuda", enabled=device.type == "cuda"):
             for x, _, _, _ in dl:
-                x = x.to(device, dtype=torch.float16, non_blocking=True)
+                x = x.to(device, dtype=torch.float32 if kind == "radio" else torch.float16, non_blocking=True)
                 if kind == "radio":
                     out = model(x)
                     emb = out.summary if hasattr(out, "summary") else out[0]
