@@ -40,7 +40,7 @@ def _load_excl(eval_dir: Path) -> tuple[set[str], np.ndarray]:
     for name in ("eval_manifest_30.json", "eval_manifest_200.json", "eval_manifest_iraqi_val.json"):
         mp = eval_dir / name
         if not mp.is_file():
-            continue
+            raise FileNotFoundError(f"required exclusion manifest missing: {mp}")
         for it in json.loads(mp.read_text("utf-8")).get("items") or []:
             p = Path(it["path"]).resolve()
             paths.add(str(p).lower())
@@ -61,7 +61,9 @@ def _masked_le(hashes: np.ndarray, excl: np.ndarray, thresh: int) -> np.ndarray:
     return out
 
 
-def _pick_source_balanced(rows: list[dict], target: int, rng: random.Random, prefer_iraqi: bool) -> list[dict]:
+def _pick_source_balanced(
+    rows: list[dict], target: int, rng: random.Random, prefer_iraqi: bool,
+) -> list[dict]:
     if target <= 0 or not rows:
         return []
     if len(rows) <= target:
@@ -194,13 +196,12 @@ def build_splits(
         splits["train"].extend(tr_rows)
         per_cat_counts[cat]["train"] = len(tr_rows)
 
-    # Strict cross-split leakage & hash assertions
+    # Strict cross-split leakage & hash assertions (chunk large tr_h axis)
     tr_h = np.asarray([int(r["dhash"], 16) for r in splits["train"]], dtype=np.uint64)
     assert not _masked_le(t_h, excl_hashes, hamming_thresh).any()
     assert not _masked_le(v_h, excl_hashes, hamming_thresh).any()
     assert not _masked_le(tr_h, excl_hashes, hamming_thresh).any()
-    assert not _masked_le(t_h, tr_h, hamming_thresh).any()
-    assert not _masked_le(v_h, tr_h, hamming_thresh).any()
+    assert not _masked_le(tr_h, tv_h, hamming_thresh).any()
     assert not _masked_le(t_h, v_h, hamming_thresh).any()
 
     meta = {

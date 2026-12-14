@@ -6,6 +6,7 @@ import argparse
 import gc
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -16,7 +17,8 @@ try:
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
-    from torch.utils.data import DataLoader, Dataset as _Dataset, WeightedRandomSampler
+    from torch.utils.data import DataLoader, WeightedRandomSampler
+    from torch.utils.data import Dataset as _Dataset
 except ImportError:  # Allow CPU/CI import without PyTorch installed
     torch = nn = F = DataLoader = WeightedRandomSampler = None  # type: ignore[assignment]
     _Dataset = object  # type: ignore[misc,assignment]
@@ -30,16 +32,19 @@ CATS_26 = (
     "textile", "wood",
 )
 HAZARD_IDS = frozenset({"battery", "hazardous_chemical", "medical", "ewaste_small", "ewaste_large"})
+_PLASTIC_CATS = (
+    "plastic_pet", "plastic_hdpe", "plastic_pvc", "plastic_ldpe",
+    "plastic_pp", "plastic_ps", "plastic_other", "plastic_unknown",
+)
+_OTHER_CATS = ("textile", "hazardous_chemical", "medical", "wood", "construction", "general_residual")
 GROUP_OF = {
-    **{c: "plastics" for c in (
-        "plastic_pet", "plastic_hdpe", "plastic_pvc", "plastic_ldpe",
-        "plastic_pp", "plastic_ps", "plastic_other", "plastic_unknown")},
+    **{c: "plastics" for c in _PLASTIC_CATS},
     **{c: "paper" for c in ("paper", "cardboard", "carton_beverage")},
     "glass": "glass",
     **{c: "metals" for c in ("metal_aluminum", "metal_steel", "metal_other")},
     **{c: "organic" for c in ("organic_food", "organic_garden")},
     **{c: "e-waste" for c in ("ewaste_small", "ewaste_large", "battery")},
-    **{c: "other" for c in ("textile", "hazardous_chemical", "medical", "wood", "construction", "general_residual")},
+    **{c: "other" for c in _OTHER_CATS},
 }
 IMAGENET_MEAN, IMAGENET_STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 EXTS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -75,7 +80,8 @@ def compute_ece(confs: np.ndarray, hits: np.ndarray, bins: int = 10) -> float:
         lo, hi = b / bins, (b + 1) / bins
         mask = (confs >= lo) & (confs < hi if b < bins - 1 else confs <= hi)
         if mask.any():
-            ece += (float(mask.sum()) / len(confs)) * abs(float(hits[mask].mean()) - float(confs[mask].mean()))
+            delta = abs(float(hits[mask].mean()) - float(confs[mask].mean()))
+            ece += (float(mask.sum()) / len(confs)) * delta
     return round(ece, 4)
 
 
@@ -99,12 +105,16 @@ def summarize_logits(logits: np.ndarray, labels: np.ndarray, temp: float = 1.0) 
     n = len(labels)
     med_i = CATS_26.index("medical")
     haz_set = {CATS_26.index(h) for h in HAZARD_IDS}
-    grp_hits = sum(1 for p, y in zip(pred, labels, strict=True)
-                   if GROUP_OF[CATS_26[int(p)]] == GROUP_OF[CATS_26[int(y)]])
+    grp_hits = sum(
+        1 for p, y in zip(pred, labels, strict=True)
+        if GROUP_OF[CATS_26[int(p)]] == GROUP_OF[CATS_26[int(y)]]
+    )
     med_mask = labels == med_i
-    haz_mask = np.isin(labels, list(haz_set))
-    haz_safe_ok = sum(1 for p, y in zip(pred, labels, strict=True)
-                      if int(y) in haz_set and int(p) not in haz_set)
+    haz_n = int(np.isin(labels, list(haz_set)).sum())
+    haz_hits = sum(1 for p, y in zip(pred, labels, strict=True) if int(y) in haz_set and int(p) in haz_set)
+    haz_safe_ok = sum(
+        1 for p, y in zip(pred, labels, strict=True) if int(y) in haz_set and int(p) not in haz_set
+    )
     per_cls = {}
     for ci, cname in enumerate(CATS_26):
         cm = labels == ci
@@ -115,18 +125,15 @@ def summarize_logits(logits: np.ndarray, labels: np.ndarray, temp: float = 1.0) 
         "strict_top1": round(float((pred == labels).mean()), 4),
         "broad_group_acc": round(grp_hits / max(1, n), 4),
         "medical_recall": round(float((pred[med_mask] == med_i).mean()), 4) if med_mask.any() else 1.0,
-        "hazard_count": int(haz_mask.sum()),
-        "hazard_recall": round(
-            sum(1 for p, y in zip(pred, labels, strict=True) if int(y) in haz_set and int(p) in haz_set)
-            / max(1, int(haz_mask.sum())), 4
-        ),
-        "hazard_as_safe_ok_rate": round(haz_safe_ok / max(1, int(haz_mask.sum())), 4),
+        "hazard_count": haz_n,
+        "hazard_recall": round(haz_hits / haz_n, 4) if haz_n else 1.0,
+        "hazard_as_safe_ok_rate": round(haz_safe_ok / haz_n, 4) if haz_n else 0.0,
         "ece_10bin": compute_ece(conf, (pred == labels).astype(np.float32)),
         "per_class": per_cls,
     }
 
 
-def _eval_onnx(onnx_path: Path, paths: list[Path], labels: np.ndarray, temp: float, batch_size: int = 32) -> dict:
+def _eval_onnx(onnx_path: Path, paths: list[Path], labels: np.ndarray, temp: float, bs: int = 32) -> dict:
     import onnxruntime as ort
 
     mean = np.asarray(IMAGENET_MEAN, dtype=np.float32)
@@ -134,9 +141,9 @@ def _eval_onnx(onnx_path: Path, paths: list[Path], labels: np.ndarray, temp: flo
     sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
     inp = sess.get_inputs()[0].name
     all_logits = []
-    for start in range(0, len(paths), batch_size):
+    for start in range(0, len(paths), bs):
         batch = []
-        for p in paths[start:start + batch_size]:
+        for p in paths[start:start + bs]:
             with Image.open(p) as im:
                 rgb = ImageOps.exif_transpose(im).convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
             arr = (np.asarray(rgb, dtype=np.float32) / 255.0 - mean) / std
@@ -165,13 +172,18 @@ class ImageTupleDataset(_Dataset):
             x = self.tfm(ImageOps.exif_transpose(im).convert("RGB"))
         y = int(self.labels[idx])
         r = torch.from_numpy(self.radio[idx].astype(np.float32)) if self.radio is not None else torch.empty(0)
-        s = torch.from_numpy(self.siglip[idx].astype(np.float32)) if self.siglip is not None else torch.empty(0)
+        s = (
+            torch.from_numpy(self.siglip[idx].astype(np.float32))
+            if self.siglip is not None else torch.empty(0)
+        )
         return x, y, r, s
 
 
 def run_distillation(args: argparse.Namespace) -> int:
     if torch is None:
         raise RuntimeError("PyTorch is required to run training")
+    if args.epochs < 1:
+        raise ValueError("epochs must be >= 1")
     import onnx
     import onnxruntime as ort
     import timm
@@ -198,14 +210,14 @@ def run_distillation(args: argparse.Namespace) -> int:
     class WasteStudentNet(nn.Module):
         def __init__(self, backbone, num_classes=26, radio_dim=0, sublabel_dim=1024, pretrained=True):
             super().__init__()
-            self.backbone = timm.create_model(backbone, pretrained=pretrained, num_classes=0, drop_path_rate=0.15)
-            feat_dim = int(self.backbone.num_features)
+            self.bb = timm.create_model(backbone, pretrained=pretrained, num_classes=0, drop_path_rate=0.15)
+            feat_dim = int(self.bb.num_features)
             self.cls_head = nn.Linear(feat_dim, num_classes)
             self.sublabel_head = nn.Linear(feat_dim, sublabel_dim)
             self.radio_head = nn.Linear(feat_dim, radio_dim) if radio_dim > 0 else None
 
         def forward(self, x):
-            feat = self.backbone(x)
+            feat = self.bb(x)
             r_emb = F.normalize(self.radio_head(feat), dim=-1) if self.radio_head is not None else None
             return self.cls_head(feat), F.normalize(self.sublabel_head(feat), dim=-1), r_emb
 
@@ -219,8 +231,12 @@ def run_distillation(args: argparse.Namespace) -> int:
             return logits, sub_emb
 
     def extract_teacher(paths, repo, kind, device, out_npy):
-        if out_npy.is_file():
-            return np.load(out_npy, mmap_mode="r")
+        sig_file = out_npy.with_suffix(".sig")
+        path_sig = hashlib.sha256("\n".join(str(p) for p in paths).encode("utf-8")).hexdigest()
+        if out_npy.is_file() and sig_file.is_file() and sig_file.read_text("utf-8").strip() == path_sig:
+            arr = np.load(out_npy, mmap_mode="r")
+            if arr.shape[0] == len(paths):
+                return arr
         from transformers import AutoModel
 
         print(f"[teacher] extracting {kind} from {repo} on {len(paths)} images...", flush=True)
@@ -230,7 +246,8 @@ def run_distillation(args: argparse.Namespace) -> int:
         else:
             tfm = transforms.Compose([transforms.Resize((256, 256)), transforms.ToTensor(),
                                       transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))])
-            full = AutoModel.from_pretrained(repo, torch_dtype=torch.float16)
+            kw = {"torch_dtype": torch.float16} if device.type == "cuda" else {}
+            full = AutoModel.from_pretrained(repo, **kw)
             model = full.vision_model.eval().to(device)
             del full
         dl = DataLoader(ImageTupleDataset(paths, np.zeros(len(paths), dtype=np.int64), tfm),
@@ -239,16 +256,23 @@ def run_distillation(args: argparse.Namespace) -> int:
         feats = []
         with torch.inference_mode(), torch.amp.autocast("cuda", enabled=device.type == "cuda"):
             for x, _, _, _ in dl:
-                x = x.to(device, dtype=torch.float32 if kind == "radio" else torch.float16, non_blocking=True)
+                xd = x.to(
+                    device, dtype=torch.float32 if (kind == "radio" or device.type != "cuda")
+                    else torch.float16, non_blocking=True,
+                )
                 if kind == "radio":
-                    out = model(x)
+                    out = model(xd)
                     emb = out.summary if hasattr(out, "summary") else out[0]
                 else:
-                    emb = model(pixel_values=x).pooler_output
+                    emb = model(pixel_values=xd).pooler_output
                 feats.append(F.normalize(emb.float(), dim=-1).cpu().numpy().astype(np.float16))
         arr = np.concatenate(feats, axis=0)
         out_npy.parent.mkdir(parents=True, exist_ok=True)
-        np.save(out_npy, arr)
+        tmp_npy = out_npy.with_name(f".tmp_{out_npy.name}")
+        with tmp_npy.open("wb") as fh:
+            np.save(fh, arr)
+        os.replace(tmp_npy, out_npy)
+        sig_file.write_text(path_sig, encoding="utf-8")
         del model
         gc.collect()
         if device.type == "cuda":
@@ -280,8 +304,12 @@ def run_distillation(args: argparse.Namespace) -> int:
 
     radio_tgt = siglip_tgt = None
     if not args.no_teachers:
-        radio_tgt = extract_teacher(tr_paths, args.radio_repo, "radio", device, cache_dir / "radio_train.npy")
-        siglip_tgt = extract_teacher(tr_paths, args.siglip_repo, "siglip", device, cache_dir / "siglip_train.npy")
+        radio_tgt = extract_teacher(
+            tr_paths, args.radio_repo, "radio", device, cache_dir / "radio_train.npy"
+        )
+        siglip_tgt = extract_teacher(
+            tr_paths, args.siglip_repo, "siglip", device, cache_dir / "siglip_train.npy"
+        )
 
     tr_tfm = transforms.Compose([
         transforms.RandomResizedCrop(224, scale=(0.75, 1.0), ratio=(0.85, 1.18)),
@@ -313,8 +341,8 @@ def run_distillation(args: argparse.Namespace) -> int:
         p.requires_grad_(False)
 
     crit = FocalLoss(torch.tensor(loss_w, dtype=torch.float32))
-    head_params = [p for n, p in student.named_parameters() if not n.startswith("backbone.")]
-    opt = torch.optim.AdamW([{"params": student.backbone.parameters(), "lr": args.lr_backbone},
+    head_params = [p for n, p in student.named_parameters() if not n.startswith("bb.")]
+    opt = torch.optim.AdamW([{"params": student.bb.parameters(), "lr": args.lr_backbone},
                              {"params": head_params, "lr": args.lr_head}], weight_decay=0.05)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, args.epochs))
     scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
@@ -323,7 +351,7 @@ def run_distillation(args: argparse.Namespace) -> int:
     for epoch in range(1, args.epochs + 1):
         t0 = time.perf_counter()
         freeze = epoch <= args.freeze_epochs and args.epochs > 2
-        for p in student.backbone.parameters():
+        for p in student.bb.parameters():
             p.requires_grad_(not freeze)
         student.train()
         tot = 0.0
@@ -334,9 +362,11 @@ def run_distillation(args: argparse.Namespace) -> int:
                 logits, sub_emb, r_emb = student(x)
                 loss = crit(logits, y)
                 if s_tgt.numel() > 0:
-                    loss = loss + args.w_siglip * (1.0 - (sub_emb * s_tgt.to(device, non_blocking=True)).sum(-1)).mean()
+                    s_d = s_tgt.to(device, non_blocking=True)
+                    loss = loss + args.w_siglip * (1.0 - (sub_emb * s_d).sum(-1)).mean()
                 if r_emb is not None and r_tgt.numel() > 0:
-                    loss = loss + args.w_radio * (1.0 - (r_emb * r_tgt.to(device, non_blocking=True)).sum(-1)).mean()
+                    r_d = r_tgt.to(device, non_blocking=True)
+                    loss = loss + args.w_radio * (1.0 - (r_emb * r_d).sum(-1)).mean()
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
             nn.utils.clip_grad_norm_(student.parameters(), 1.0)
@@ -384,17 +414,19 @@ def run_distillation(args: argparse.Namespace) -> int:
         pt_l, pt_s = wrapper(x_dummy)
     ox_l, ox_s = sess.run(["logits", "sublabel_emb"], {"pixel_values": x_dummy.numpy()})
     max_diff = float(max(np.max(np.abs(pt_l.numpy() - ox_l)), np.max(np.abs(pt_s.numpy() - ox_s))))
+    assert max_diff < 1e-2, f"ONNX parity drift too high: {max_diff}"
     int8_path = args.out_dir / "student_dinov3_convnext_int8.onnx"
+    prep = args.out_dir / "_prep.onnx"
     try:
         from onnxruntime.quantization import QuantType, quant_pre_process, quantize_dynamic
 
-        prep = args.out_dir / "_prep.onnx"
         quant_pre_process(str(fp32), str(prep))
         quantize_dynamic(str(prep), str(int8_path), weight_type=QuantType.QUInt8)
-        prep.unlink(missing_ok=True)
     except Exception as exc:
         print(f"[onnx] INT8 quantization skipped: {exc}", flush=True)
         int8_path = None
+    finally:
+        prep.unlink(missing_ok=True)
 
     te_fp32 = _eval_onnx(fp32, te_paths, te_y, t_student)
     te_int8 = _eval_onnx(int8_path, te_paths, te_y, t_student) if int8_path is not None else None
@@ -403,10 +435,13 @@ def run_distillation(args: argparse.Namespace) -> int:
         "onnx_max_diff": round(max_diff, 6), "val": val_metrics,
         "test_fp32": te_fp32, "test_int8": te_int8,
     }
-    (args.out_dir / "student_wave3a_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(f"[done] T={t_student} diff={max_diff:.2e} | fp32 top1={te_fp32['strict_top1']} med={te_fp32['medical_recall']}")
+    report_path = args.out_dir / "student_wave3a_report.json"
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(f"[done] T={t_student} diff={max_diff:.2e} | fp32 top1={te_fp32['strict_top1']} "
+          f"med={te_fp32['medical_recall']}")
     if te_int8:
-        print(f"[done] int8 top1={te_int8['strict_top1']} med={te_int8['medical_recall']} size={te_int8['size_mb']}MB")
+        print(f"[done] int8 top1={te_int8['strict_top1']} med={te_int8['medical_recall']} "
+              f"size={te_int8['size_mb']}MB")
     return 0
 
 

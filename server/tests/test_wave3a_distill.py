@@ -68,19 +68,26 @@ def test_prepare_wave3a_dataset_disjoint_and_leak_free(tmp_path):
         con.executemany("INSERT INTO images VALUES (?,?,?,?,?,?)", rows)
         con.commit()
 
-    # Mark first medical image in eval_manifest_30.json -> must be strictly excluded!
+    # Mark medical/img_0 by path in eval_manifest_30, and medical/img_1 by dHash from another path
     leaked_p = ds_dir / "medical" / "img_0.jpg"
+    dup_img = tmp_path / "external_dup.jpg"
+    Image.open(ds_dir / "medical" / "img_1.jpg").save(dup_img)
+    dup_hx = f"{eval_harness.dhash(dup_img):016x}"
     (eval_dir / "eval_manifest_30.json").write_text(json.dumps({"items": [{"path": str(leaked_p)}]}))
     (eval_dir / "eval_manifest_200.json").write_text(json.dumps({"items": []}))
+    (eval_dir / "eval_manifest_iraqi_val.json").write_text(
+        json.dumps({"items": [{"path": str(dup_img), "dhash": dup_hx}]})
+    )
 
     splits, meta = prep.build_splits(db_path, ds_dir, eval_dir, seed=42, hamming_thresh=4)
     assert meta["dropped_eval_path"] == 1
-    assert all(c > 0 for cat_c in meta["per_category"].values() for c in cat_c.values())
+    assert meta["dropped_eval_dhash"] >= 1
     all_test = {r["rel"] for r in splits["test"]}
     all_val = {r["rel"] for r in splits["val"]}
     all_train = {r["rel"] for r in splits["train"]}
+    assert all(c > 0 for cat_c in meta["per_category"].values() for c in cat_c.values())
     assert not (all_test & all_val) and not (all_test & all_train) and not (all_val & all_train)
-    assert "medical/img_0.jpg" not in (all_test | all_val | all_train)
+    assert not ({"medical/img_0.jpg", "medical/img_1.jpg"} & (all_test | all_val | all_train))
 
     out_zip = tmp_path / "wave3a.zip"
     prep.write_outputs(splits, meta, out_zip, tmp_path / "test.json", tmp_path / "val.json")
@@ -89,13 +96,20 @@ def test_prepare_wave3a_dataset_disjoint_and_leak_free(tmp_path):
         assert "metadata.json" in zf.namelist()
 
 
-def test_distill_math_and_cli_defaults():
+def test_distill_math_scan_and_cli_defaults(tmp_path):
     distill = _load_script("distill_dinov3_student")
+    (tmp_path / "battery").mkdir()
+    Image.new("RGB", (8, 8)).save(tmp_path / "battery" / "a.jpg")
+    paths, ys = distill.scan_split(tmp_path)
+    assert len(paths) == 1 and ys.tolist() == [0]
+
     logits = np.array([[4.0, 0.0] + [-2.0] * 24, [0.0, 4.0] + [-2.0] * 24], dtype=np.float32)
     labels = np.array([0, 9], dtype=np.int64)  # 0=battery, 9=medical
     t = distill.fit_temperature(logits, labels)
     assert 0.5 <= t <= 3.5
     s = distill.summarize_logits(logits, labels, temp=1.0)
     assert s["strict_top1"] == 0.5 and s["hazard_recall"] == 0.5 and s["medical_recall"] == 0.0
+    no_haz = distill.summarize_logits(logits[:1], np.array([1], dtype=np.int64), temp=1.0)
+    assert no_haz["hazard_recall"] == 1.0 and no_haz["hazard_as_safe_ok_rate"] == 0.0
     args = distill.parse_args(["--data-dir", "d", "--out-dir", "o", "--smoke-test"])
     assert args.no_teachers is True and args.epochs == 1 and "convnext_small" in args.backbone
