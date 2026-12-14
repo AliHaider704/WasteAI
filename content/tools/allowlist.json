@@ -18,6 +18,7 @@
   "brands": [
     "SigLIP2-Large",
     "MobileCLIP2-S3",
+    "DINOv3-ConvNeXt",
     "Azure AI Vision",
     "ReciclAPI",
     "Gemini"

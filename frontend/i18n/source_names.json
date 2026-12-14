@@ -2,6 +2,7 @@
   "_path": "frontend/i18n/source_names.json",
   "clip": "SigLIP2-Large",
   "local_onnx": "MobileCLIP2-S3",
+  "student": "DINOv3-ConvNeXt",
   "azure": "Azure AI Vision",
   "reciclapi": "ReciclAPI",
   "llm": "Gemini"

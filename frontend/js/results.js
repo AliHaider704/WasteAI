@@ -152,10 +152,10 @@ function whyPanel(result) {
   });
   details.append(list);
   const ev = result.evidence;
-  const hasCloud = (result.sources || []).some((s) => s.ok && !["clip", "local_onnx"].includes(s.name));
+  const hasCloud = (result.sources || []).some((s) => s.ok && !["clip", "local_onnx", "student"].includes(s.name));
   if (hasCloud && ev && typeof ev.cloud_share === "number") {
     details.append(el("p", "muted", ev.cloud_share >= 0.5 ? "why.strong_cloud" : "why.weak_cloud"));
-  } else if ((result.sources || []).some((s) => s.ok && ["clip", "local_onnx"].includes(s.name))) {
+  } else if ((result.sources || []).some((s) => s.ok && ["clip", "local_onnx", "student"].includes(s.name))) {
     details.append(el("p", "muted", "why.local_dual"));
   }
   return details;

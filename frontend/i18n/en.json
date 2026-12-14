@@ -163,5 +163,6 @@
   "batch.start.many": "Analyze {n} photos",
   "batch.start": "Analyze {n} photos",
   "source.clip": "Primary local vision engine",
+  "source.student": "Fast distilled local student engine",
   "why.local_dual": "Analyzed 100% locally by both on-server vision engines."
 }

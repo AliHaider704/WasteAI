@@ -84,6 +84,8 @@ class _StubStudent:
 
 
 class _CountingSource:
+    identity_labels = True
+
     def __init__(self, name: str, top: list[dict], ok: bool = True, emb: np.ndarray | None = None):
         self.name = name
         self.enabled = True
@@ -189,8 +191,8 @@ def test_safe_early_exit_skips_tier4_and_matches_contract(monkeypatch):
     assert out["category"]["id"] == "glass"
     assert out["agreement"] == "single_source"
     assert out["hazard"] is False
-    assert [s["name"] for s in out["sources"]] == ["local_onnx"]
-    assert any("قنينة زجاج" in r for r in out["reason"])
+    assert [s["name"] for s in out["sources"]] == ["student"]
+    assert any(r.startswith("student:") and "قنينة زجاج" in r for r in out["reason"])
     assert stu.calls == 1 and clip.calls == 0 and local.calls == 0 and azure.calls == 0
 
 
@@ -203,7 +205,10 @@ def test_tier4_escalation_vetoes_sup_head_and_preserves_battery_hazard(monkeypat
     cats = _cats()
 
     # 1) Student detects medical -> must escalate, veto 9-class VisionHead, return hazard=True
-    stu_med = _StubStudent(_probs(cats, {"medical": 0.92, "plastic_other": 0.03}))
+    stu_med = _StubStudent(
+        _probs(cats, {"medical": 0.92, "plastic_other": 0.03}),
+        subs={"medical": {"en": "syringe", "ar": "محقنة طبية"}},
+    )
     clip_m = _CountingSource(
         "clip", [{"label": "medical", "score": 0.65}, {"label": "plastic_other", "score": 0.25}]
     )
@@ -219,6 +224,8 @@ def test_tier4_escalation_vetoes_sup_head_and_preserves_battery_hazard(monkeypat
                         student=stu_med, conformal=ConformalGate(data=_fake_calib(cats)))
     out_m = asyncio.run(orch.run(_prep(), "en", "req-med-1"))
     assert out_m["hazard"] is True and out_m["category"]["id"] == "medical"
+    assert "student" in [s["name"] for s in out_m["sources"]]
+    assert any(r.startswith("student:syringe>medical") for r in out_m["reason"])
     assert spy_sup.calls == 0 and clip_m.calls == 1 and loc_m.calls == 1
 
     # 2) Student misses borderline battery as metal_other=0.85 while Tier 4 sees battery=0.44 -> vetoed!

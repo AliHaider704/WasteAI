@@ -92,7 +92,7 @@ def _clip_items(p) -> list[dict]:
 
 
 def _is_identity_source(name: str, local_obj) -> bool:
-    if name == "clip":
+    if name in ("clip", "student"):
         return True
     if name == "local_onnx" and local_obj is not None:
         return local_obj.__class__.__name__ in ("VisionClip", "VisionStudent") or bool(
@@ -324,10 +324,10 @@ class Orchestrator:
                     d_ex = aggregator.Decision(
                         "ok", v.top_id, round(v.top_prob, 4), alts, "single_source", False, None
                     )
-                    ex_res = [("local_onnx", True, _pairs(_get(stu_res, "top", [])))]
+                    ex_res = [("student", True, _pairs(_get(stu_res, "top", [])))]
                     return self._build_response(
-                        d_ex, ex_res, {"local_onnx": t_stu},
-                        {"local_onnx": stu_subs}, cats, lang, request_id, t0, student,
+                        d_ex, ex_res, {"student": t_stu},
+                        {"student": stu_subs}, cats, lang, request_id, t0, student,
                     )
 
         has_local = any(n in ("local_onnx", "clip") for n, _ in self.sources) or bool(stu_probs)
@@ -385,8 +385,10 @@ class Orchestrator:
                     stu_probs, uc, ul, zs_clip, zs_local, st.student_tier4_alpha,
                     has_knn=knn_match is not None,
                 ) or (uc, ul)
-                for k, v in stu_subs.items():
-                    sublabels.setdefault("local_onnx", {}).setdefault(k, v)
+                results.insert(0, ("student", True, _pairs(_get(stu_res, "top", []))))
+                timings["student"] = t_stu
+                if stu_subs:
+                    sublabels["student"] = stu_subs
             usable["clip"], usable["local_onnx"] = uc, ul
         elif stu_probs and student is not None and "local_onnx" not in usable and stu_res is not None:
             usable["local_onnx"] = stu_probs
