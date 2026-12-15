@@ -134,7 +134,9 @@ class VisionStudent:
         arr = ((arr - _IMAGENET_MEAN) / _IMAGENET_STD).transpose(2, 0, 1)
         return np.ascontiguousarray(arr[np.newaxis, ...], dtype=np.float32)
 
-    def _infer_full(self, prepared: PreparedImage) -> tuple[list[dict], dict[str, dict], dict[str, float]]:
+    def _infer_full_with_emb(
+        self, prepared: PreparedImage
+    ) -> tuple[list[dict], dict[str, dict], dict[str, float], np.ndarray | None]:
         out_names = [n for n in (self._logits_name, self._emb_name) if n] or None
         raw_outs = self._session.run(out_names, {self._input_name: self._preprocess(prepared)})
         logits = np.asarray(raw_outs[0], dtype=np.float32).reshape(-1)
@@ -148,9 +150,20 @@ class VisionStudent:
         idx = np.argsort(p)[::-1][:5]
         top = [{"label": self.ids[i], "score": round(float(p[i]), 4)} for i in idx]
         subs: dict[str, dict] = {}
-        if len(raw_outs) > 1 and self._sub_items and self._sub_mat is not None:
-            emb = np.asarray(raw_outs[1], dtype=np.float32)
-            subs = match_sublabels(emb, self._sub_items, self._sub_mat, {t["label"] for t in top})
+        emb_norm: np.ndarray | None = None
+        if len(raw_outs) > 1:
+            emb = np.asarray(raw_outs[1], dtype=np.float32).reshape(-1)
+            norm = float(np.linalg.norm(emb))
+            if emb.size > 0 and np.isfinite(emb).all() and norm > 1e-6:
+                emb_norm = np.ascontiguousarray(emb / norm, dtype=np.float32)
+                if self._sub_items and self._sub_mat is not None:
+                    subs = match_sublabels(
+                        emb_norm, self._sub_items, self._sub_mat, {t["label"] for t in top}
+                    )
+        return top, subs, probs, emb_norm
+
+    def _infer_full(self, prepared: PreparedImage) -> tuple[list[dict], dict[str, dict], dict[str, float]]:
+        top, subs, probs, _ = self._infer_full_with_emb(prepared)
         return top, subs, probs
 
     def selftest(self) -> dict:
@@ -176,17 +189,24 @@ class VisionStudent:
         }
         return self.health
 
+    async def classify_with_emb(
+        self, prepared: PreparedImage
+    ) -> tuple[SourceResult, dict[str, dict], dict[str, float], np.ndarray | None]:
+        """Run student ONNX inference off loop and return result, sublabels, probs, unit emb."""
+        if not self.ready:
+            return SourceResult(self.name, False, error="model_not_loaded"), {}, {}, None
+        try:
+            top, subs, probs, emb = await asyncio.to_thread(self._infer_full_with_emb, prepared)
+        except Exception as exc:
+            return SourceResult(self.name, False, error=type(exc).__name__), {}, {}, None
+        return SourceResult(self.name, True, top), subs, probs, emb
+
     async def classify_full(
         self, prepared: PreparedImage
     ) -> tuple[SourceResult, dict[str, dict], dict[str, float]]:
         """Run student ONNX inference off the event loop and return result, sublabels, probs."""
-        if not self.ready:
-            return SourceResult(self.name, False, error="model_not_loaded"), {}, {}
-        try:
-            top, subs, probs = await asyncio.to_thread(self._infer_full, prepared)
-        except Exception as exc:
-            return SourceResult(self.name, False, error=type(exc).__name__), {}, {}
-        return SourceResult(self.name, True, top), subs, probs
+        res, subs, probs, _ = await self.classify_with_emb(prepared)
+        return res, subs, probs
 
     @staticmethod
     def overrides_sup_head(stu_probs: dict[str, float], min_prob: float = 0.30) -> bool:

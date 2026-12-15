@@ -57,7 +57,7 @@ def _fake_bank(tau: float = 0.80, min_margin: float = 0.05, k: int = 5, min_vote
 def test_real_local_bank_artifact_loads_fast_and_valid():
     path = DATA_DIR / "local_bank.npz"
     assert path.is_file()
-    assert path.stat().st_size < 10 * 1024 * 1024
+    assert path.stat().st_size < 32 * 1024 * 1024
     bank = KnnBank(path)
     bank.load()
     assert bank.ready
@@ -70,6 +70,11 @@ def test_real_local_bank_artifact_loads_fast_and_valid():
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     assert elapsed_ms < 10.0
     assert res is None or (0.0 <= res[2] <= 1.01 and sum(res[1].values()) <= 1.001)
+    if bank.ready_student:
+        t1 = time.perf_counter()
+        sres = bank.query_student(e1)
+        assert (time.perf_counter() - t1) * 1000.0 < 10.0
+        assert sres is None or (0.0 <= sres[2] <= 1.01 and sum(sres[1].values()) <= 1.001)
 
 
 def test_from_env_fail_safe_and_sha256(monkeypatch, tmp_path):

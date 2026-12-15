@@ -6,7 +6,7 @@ import logging
 import time
 from weakref import WeakKeyDictionary
 
-from app import aggregator, catalog, mapper, mapper_v2, policy, weighting
+from app import aggregator, catalog, gen2_router, mapper, mapper_v2, policy, weighting
 from app.config import get_settings
 from app.sources.vision_azure import VisionAzure
 from app.sources.vision_llm import VisionLLM
@@ -298,34 +298,18 @@ class Orchestrator:
         local_obj = getattr(self, "local", None)
         cats = catalog.by_id(lang)
         student = getattr(self, "student", None)
-        stu_res, stu_subs, stu_probs, t_stu = None, {}, {}, 0
-        if student is not None and getattr(student, "ready", False):
-            ts = time.perf_counter()
-            try:
-                coro = student.classify_full(data)
-                if st.onnx_sequential:
-                    async with _onnx_lock():
-                        stu_res, stu_subs, stu_probs = await asyncio.wait_for(coro, TIMEOUT)
-                else:
-                    stu_res, stu_subs, stu_probs = await asyncio.wait_for(coro, TIMEOUT)
-            except Exception:
-                stu_res, stu_subs, stu_probs = None, {}, {}
-            t_stu = max(0, int((time.perf_counter() - ts) * 1000))
-            conformal = getattr(self, "conformal", None)
-            if (getattr(stu_res, "ok", False) and stu_probs and st.conformal_v1
-                    and st.early_exit_enabled and conformal is not None and conformal.ready):
-                v = conformal.evaluate(stu_probs)
-                if v.can_early_exit:
-                    ranked = sorted(stu_probs.items(), key=lambda kv: (-kv[1], kv[0]))
-                    alts = [(c, round(p, 4)) for c, p in ranked[1:] if p >= aggregator.ALT_MIN][:ALT_SHOWN]
-                    d_ex = aggregator.Decision(
-                        "ok", v.top_id, round(v.top_prob, 4), alts, "single_source", False, None
-                    )
-                    ex_res = [("student", True, _pairs(_get(stu_res, "top", [])))]
-                    return self._build_response(
-                        d_ex, ex_res, {"student": t_stu},
-                        {"student": stu_subs}, cats, lang, request_id, t0, student,
-                    )
+        knn_bank, sup_head = getattr(self, "knn_bank", None), getattr(self, "sup_head", None)
+        conformal = getattr(self, "conformal", None)
+        t1 = await gen2_router.run_tier1_and_pre_knn(
+            student, knn_bank, conformal, data, st, _onnx_lock, TIMEOUT, ALT_SHOWN
+        )
+        stu_res, stu_subs, stu_probs, t_stu = t1.stu_res, t1.stu_subs, t1.stu_probs, t1.t_stu
+        if t1.early_decision is not None:
+            ex_res = [("student", True, _pairs(_get(stu_res, "top", [])))]
+            return self._build_response(
+                t1.early_decision, ex_res, {"student": t_stu},
+                {"student": stu_subs}, cats, lang, request_id, t0, student,
+            )
 
         has_local = any(n in ("local_onnx", "clip") for n, _ in self.sources) or bool(stu_probs)
         cascade_azure = bool(st.azure_cascade_only) and has_local
@@ -363,7 +347,6 @@ class Orchestrator:
         }
         zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
         e_c, e_l = embeddings.get("clip"), embeddings.get("local_onnx")
-        knn_bank, sup_head = getattr(self, "knn_bank", None), getattr(self, "sup_head", None)
         knn_match = (
             knn_bank.query(e_c, e_l)
             if (knn_bank is not None and knn_bank.ready and zs_clip and zs_local) else None
