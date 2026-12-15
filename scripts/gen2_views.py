@@ -194,3 +194,205 @@ def verify_cache_manifest(
     for name, info in files.items():
         if not info.get("sha256") or len(str(info["sha256"])) != 64:
             raise ValueError(f"missing/invalid sha256 for {name}")
+
+
+def unpack_split_shards(shards_dir: Path, split_name: str, dst: Path) -> dict:
+    """Verify shard SHA-256 checksums and extract tar shards of `split_name` into `dst`."""
+    import shutil
+
+    meta = json.loads((shards_dir / f"{split_name}_meta.json").read_text(encoding="utf-8"))
+    shutil.rmtree(dst, ignore_errors=True)
+    dst.mkdir(parents=True, exist_ok=True)
+    for sh in meta["shards"]:
+        tp = shards_dir / sh["file"]
+        if hashlib.sha256(tp.read_bytes()).hexdigest() != sh["sha256"]:
+            raise RuntimeError(f"shard sha256 mismatch: {sh['file']}")
+        with tarfile.open(tp, "r") as tf:
+            tf.extractall(dst, filter="data")
+    return meta
+
+
+def build_student_model(
+    backbone_id: str = "convnext_base.dinov3_lvd1689m",
+    n_classes: int = 26,
+    n_groups: int = 7,
+    pretrained: bool = True,
+    drop_path: float = 0.2,
+):
+    """Build Multi-Scale GeM DINOv3 ConvNeXt-Base student + auxiliary multi-task heads."""
+    import timm
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    class _GeM(nn.Module):
+        def __init__(self, p: float = 3.0, eps: float = 1e-6):
+            super().__init__()
+            self.p, self.eps = nn.Parameter(torch.ones(1) * p), eps
+
+        def forward(self, x):
+            p = self.p.clamp(1.0, 6.0).float()
+            return x.float().clamp(min=self.eps).pow(p).mean(dim=(-2, -1)).pow(1.0 / p)
+
+    class _Gen2StudentNet(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.bb = timm.create_model(
+                backbone_id, pretrained=pretrained, num_classes=0, drop_path_rate=drop_path,
+            )
+            self.gem3, self.gem4 = _GeM(3.0), _GeM(3.0)
+            self.fuse = nn.Sequential(nn.LayerNorm(2560), nn.Linear(2560, 1024))
+            nn.init.normal_(self.fuse[1].weight, std=0.01)
+            nn.init.zeros_(self.fuse[1].bias)
+            self.cls_head = nn.Sequential(nn.Dropout(0.2), nn.Linear(1024, n_classes))
+            self.emb_head, self.grp_head = nn.Linear(1024, 1024), nn.Linear(1024, n_groups)
+            self.haz_head = nn.Linear(1024, 1)
+            self.radio_head = nn.Sequential(nn.Linear(1024, 1536), nn.GELU(), nn.Linear(1536, 2304))
+
+        def forward(self, x):
+            f3 = self.bb.stages[2](self.bb.stages[1](self.bb.stages[0](self.bb.stem(x))))
+            f4 = self.bb.stages[3](f3)
+            g4 = self.bb.head(f4)
+            t = g4 + self.fuse(torch.cat([g4, self.gem4(F.relu(f4)), self.gem3(F.relu(f3))], dim=-1))
+            emb = F.normalize(self.emb_head(t).float(), dim=-1)
+            return (
+                self.cls_head(t), emb, self.grp_head(t),
+                self.haz_head(t).squeeze(-1), self.radio_head(t).float(),
+            )
+
+    return _Gen2StudentNet()
+
+
+def enable_ste_weight_qat(model) -> list:
+    """Attach per-channel INT8 STE weight fake-quantization hooks; return handles."""
+    import torch
+    import torch.nn as nn
+
+    def _pre(mod, _inp):
+        w = mod.weight
+        mod._fp32_w = w
+        sc = w.detach().abs().amax(dim=tuple(range(1, w.ndim)), keepdim=True).clamp(min=1e-8) / 127.0
+        q = torch.clamp(torch.round(w / sc), -127.0, 127.0) * sc
+        mod._parameters["weight"] = w + (q - w).detach()
+
+    def _post(mod, _inp, _out):
+        if hasattr(mod, "_fp32_w"):
+            mod._parameters["weight"] = mod._fp32_w
+            del mod._fp32_w
+
+    hs = []
+    for sub in (model.bb, model.fuse, model.cls_head, model.emb_head):
+        for m in sub.modules():
+            if isinstance(m, nn.Conv2d | nn.Linear):
+                hs.extend((m.register_forward_pre_hook(_pre), m.register_forward_hook(_post)))
+    return hs
+
+
+def export_and_quantize_onnx(net, out_dir: Path, fp32_name: str, int8_name: str, size: int = 288):
+    """Export FP32 ONNX (opset 17), check PyTorch parity, and quantize dynamically to INT8."""
+    import onnx
+    import onnxruntime as ort
+    import torch
+    import torch.nn as nn
+
+    class _Export(nn.Module):
+        def __init__(self, base):
+            super().__init__()
+            self.base = base
+
+        def forward(self, pixel_values):
+            return self.base(pixel_values)[:2]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    wrapped, dummy = _Export(net.eval().cpu()).eval(), torch.randn(1, 3, size, size)
+    with torch.no_grad():
+        pt_logits = wrapped(dummy)[0].numpy()
+    fp32_p, int8_p = out_dir / fp32_name, out_dir / int8_name
+    dyn = {"pixel_values": {0: "batch"}, "logits": {0: "batch"}, "sublabel_emb": {0: "batch"}}
+    torch.onnx.export(
+        wrapped, dummy, str(fp32_p), input_names=["pixel_values"],
+        output_names=["logits", "sublabel_emb"], opset_version=17, dynamo=False, dynamic_axes=dyn,
+    )
+    onnx.save(onnx.load(str(fp32_p)), str(fp32_p), save_as_external_data=False)
+    (out_dir / f"{fp32_name}.data").unlink(missing_ok=True)
+    sess = ort.InferenceSession(str(fp32_p), providers=["CPUExecutionProvider"])
+    diff = float(np.max(np.abs(pt_logits - sess.run(["logits"], {"pixel_values": dummy.numpy()})[0])))
+    if diff >= 1e-2:
+        raise RuntimeError(f"PyTorch vs FP32 ONNX logit mismatch: {diff:.5f}")
+    del sess
+    quantize_fp32_onnx(fp32_p, int8_p)
+    return fp32_p, int8_p, diff
+
+
+def quantize_fp32_onnx(fp32_p: Path, int8_p: Path) -> None:
+    """Dynamically quantize FP32 ONNX using per-channel QUInt8 on MatMul/Gemm layers."""
+    from onnxruntime.quantization import QuantType, quant_pre_process, quantize_dynamic
+
+    prep_p = int8_p.with_name(f"_prep_{int8_p.name}")
+    q_kw = {"weight_type": QuantType.QUInt8, "per_channel": True, "op_types_to_quantize": ["MatMul", "Gemm"]}
+    try:
+        quant_pre_process(str(fp32_p), str(prep_p))
+        quantize_dynamic(str(prep_p), str(int8_p), **q_kw)
+    except Exception:
+        quantize_dynamic(str(fp32_p), str(int8_p), **q_kw)
+    finally:
+        prep_p.unlink(missing_ok=True)
+
+
+def mix_batch_with_teachers(x, ts, tsi, tr, yh, yg, yz, qs, rng):
+    """Apply MixUp (25%) or CutMix (25%) consistently across image, labels, and teachers."""
+    import math
+
+    import torch
+    import torch.nn.functional as F
+
+    r = float(rng.random())
+    if r >= 0.50:
+        return x, ts, tsi, tr, yh, yg, yz, qs
+    b, _, h, w = x.shape
+    perm = torch.randperm(b, device=x.device)
+    if r < 0.25:
+        lam = float(rng.beta(0.4, 0.4))
+        xm = lam * x + (1.0 - lam) * x[perm]
+    else:
+        lam = float(rng.beta(0.8, 0.8))
+        cr = math.sqrt(max(0.0, 1.0 - lam))
+        cw, ch, cx, cy = int(w * cr), int(h * cr), int(rng.integers(0, w)), int(rng.integers(0, h))
+        x1, x2 = max(0, cx - cw // 2), min(w, cx + cw // 2)
+        y1, y2 = max(0, cy - ch // 2), min(h, cy + ch // 2)
+        xm = x.clone()
+        xm[:, :, y1:y2, x1:x2] = x[perm, :, y1:y2, x1:x2]
+        lam = 1.0 - ((x2 - x1) * (y2 - y1) / float(w * h))
+    m = lambda a: lam * a + (1.0 - lam) * a[perm]  # noqa: E731
+    return (xm, F.normalize(m(ts), -1), F.normalize(m(tsi), -1),
+            F.normalize(m(tr), -1), m(yh), m(yg), m(yz), m(qs))
+
+
+def make_image_loader(root: Path, recs: list[dict], img_size: int, train_views: bool, bs: int,
+                      num_workers: int = 4, sampler=None, drop_last: bool = False):
+    """Create PyTorch DataLoader for deterministic clean or K=3 camera-view JPEG shards."""
+    from PIL import Image
+    from torch.utils.data import DataLoader, Dataset
+    from torchvision import transforms
+
+    tfm = transforms.Compose([
+        transforms.ToTensor(), transforms.Normalize((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
+    ])
+
+    class _DS(Dataset):
+        def __len__(self):
+            return len(recs)
+
+        def __getitem__(self, i: int):
+            r, k = recs[i], (int(np.random.randint(3)) if train_views else 0)
+            with Image.open(root / r["member"]) as raw:
+                rgb = raw.convert("RGB")
+                im = (make_camera_view(rgb, r["idx"], k, img_size) if train_views
+                      else make_clean_eval_view(rgb, img_size))
+            return tfm(im), r["idx"], k, r["cat_idx"]
+
+    kw = {"prefetch_factor": 4, "persistent_workers": train_views} if num_workers > 0 else {}
+    return DataLoader(
+        _DS(), batch_size=bs, shuffle=False, sampler=sampler, drop_last=drop_last,
+        num_workers=num_workers, pin_memory=True, **kw,
+    )

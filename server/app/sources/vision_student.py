@@ -232,13 +232,14 @@ class VisionStudent:
         top_c = max(stu_probs.items(), key=lambda kv: (kv[1], kv[0]))[0]
         a = float(alpha)
         if has_knn and top_c not in HAZARD_IDS:
-            a = min(a, 0.35)
+            a = min(a, 0.40)
+        h_thr = 0.12 if top_c not in HAZARD_IDS else OOD_HAZARD_MIN
         for h in HAZARD_IDS:
             peak = max(
                 cur_clip.get(h, 0.0), cur_local.get(h, 0.0),
                 zs_clip.get(h, 0.0), zs_local.get(h, 0.0),
             )
-            if peak >= OOD_HAZARD_MIN and top_c != h:
+            if peak >= h_thr and top_c != h:
                 return None
         out = []
         keys = set(cur_clip) | set(cur_local) | set(stu_probs)
