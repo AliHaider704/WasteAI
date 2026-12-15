@@ -97,3 +97,72 @@ async def run_tier1_and_pre_knn(
             )
 
     return Tier1Result(stu_res, stu_subs, stu_probs, stu_emb, pre_knn, t_stu, early_decision)
+
+
+@dataclass
+class Tier4Fusion:
+    clip_probs: dict[str, float]
+    local_probs: dict[str, float]
+    knn_match: tuple | None
+    sup_probs: dict[str, float] | None
+    disagree: bool
+    used_stacker: bool
+
+
+def fuse_tier4(
+    usable: dict[str, dict[str, float]],
+    embeddings: dict[str, object],
+    t1: Tier1Result,
+    student,
+    sup_head,
+    knn_bank,
+    meta_stacker,
+    st,
+) -> Tier4Fusion:
+    """Fuse Tier-1 + Tier-4 voices via calibrated MetaStacker (v7) or static fallback (v6b)."""
+    zs_clip, zs_local = usable["clip"], usable["local_onnx"]
+    e_c, e_l = embeddings.get("clip"), embeddings.get("local_onnx")
+    knn_match = (
+        knn_bank.query(e_c, e_l)
+        if (knn_bank is not None and knn_bank.ready) else None
+    )
+    active_knn = knn_match if knn_match is not None else t1.pre_knn
+    sup_veto = (knn_bank is not None and knn_bank.overrides_sup_head(active_knn)) or (
+        bool(t1.stu_probs) and student is not None and student.overrides_sup_head(t1.stu_probs)
+    )
+    sup_probs: dict[str, float] | None = None
+    uc, ul = zs_clip, zs_local
+    if sup_head is not None and getattr(sup_head, "ready", False) and not sup_veto:
+        sb = sup_head.blend(e_c, e_l, uc, ul, 1.0)
+        if sb is not None:
+            sup_probs = sb[0]
+
+    tops = {
+        max(d.items(), key=lambda kv: (kv[1], kv[0]))[0]
+        for d in (t1.stu_probs, zs_clip, zs_local) if d
+    }
+    disagree = len(tops) > 1
+
+    if (
+        meta_stacker is not None
+        and getattr(meta_stacker, "ready", False)
+        and t1.stu_probs
+    ):
+        fused = meta_stacker.fuse(
+            t1.stu_probs, zs_clip, zs_local,
+            sup_probs=sup_probs, knn_match=active_knn,
+        )
+        if fused:
+            return Tier4Fusion(fused, fused, active_knn, sup_probs, disagree, True)
+
+    if sup_head is not None and getattr(sup_head, "ready", False) and not sup_veto:
+        uc, ul = sup_head.blend(e_c, e_l, uc, ul, st.sup_head_alpha) or (uc, ul)
+    if knn_match is not None and knn_bank is not None:
+        uc, ul = knn_bank.blend(knn_match, uc, ul, zs_clip, zs_local, st.knn_alpha) or (uc, ul)
+    if t1.stu_probs and student is not None:
+        uc, ul = student.blend(
+            t1.stu_probs, uc, ul, zs_clip, zs_local, st.student_tier4_alpha,
+            has_knn=knn_match is not None,
+        ) or (uc, ul)
+    return Tier4Fusion(uc, ul, knn_match, sup_probs, disagree, False)
+

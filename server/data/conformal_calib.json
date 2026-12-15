@@ -32,23 +32,23 @@
     "wood"
   ],
   "alphas": {
-    "medical": 0.007,
-    "hazard_other": 0.005,
+    "medical": 0.01,
+    "hazard_other": 0.008,
     "benign_class": 0.05,
     "benign_group": 0.08
   },
   "quantiles": {
     "q_medical": 0.83506,
-    "q_hazard_other": 0.997867,
+    "q_hazard_other": 0.997274,
     "q_benign_class": 0.993797,
     "q_benign_group": 0.842506
   },
   "min_exit_prob": 0.55,
   "min_exit_margin": 0.15,
   "val_coverage": {
-    "overall": 0.9643,
+    "overall": 0.9637,
     "medical": 1.0,
-    "all_hazards": 1.0,
+    "all_hazards": 0.9981,
     "benign_group": 0.9213
   }
 }

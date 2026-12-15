@@ -79,19 +79,22 @@ class Wave4Refiner:
         sequential: bool,
         crop_alpha: float,
         ocr_alpha: float,
+        ocr_out: dict[str, float] | None = None,
     ) -> bool:
         """Run conditional cropper and OCR under ONNX lock on uncertain/disagreed Tier-4 items."""
         if "clip" not in usable or "local_onnx" not in usable:
             return False
         changed = False
         stu_ready = bool(getattr(student, "ready", False))
-        if self.cropper is not None and getattr(self.cropper, "ready", False) and stu_ready:
-            cropped = await self._run_locked(self.cropper.detect_and_crop, data, onnx_lock_fn, sequential)
-            if cropped is not None:
-                try:
-                    res, _, c_probs = await self._infer_crop(student, cropped, onnx_lock_fn, sequential)
-                finally:
-                    cropped.close()
+        cropped = None
+        last_ocr: dict[str, float] = {}
+        try:
+            if self.cropper is not None and getattr(self.cropper, "ready", False):
+                cropped = await self._run_locked(
+                    self.cropper.detect_and_crop, data, onnx_lock_fn, sequential
+                )
+            if cropped is not None and stu_ready:
+                res, _, c_probs = await self._infer_crop(student, cropped, onnx_lock_fn, sequential)
                 if getattr(res, "ok", False) and c_probs:
                     sb = student.blend(
                         c_probs, usable["clip"], usable["local_onnx"],
@@ -100,10 +103,27 @@ class Wave4Refiner:
                     if sb is not None:
                         usable["clip"], usable["local_onnx"] = sb
                         changed = True
-        if self.ocr is not None and getattr(self.ocr, "ready", False):
-            ocr_probs = await self._run_locked(self.ocr.extract_scores, data, onnx_lock_fn, sequential)
-            if ocr_probs and _blend_probs(usable, ocr_probs, zs_clip, zs_local, ocr_alpha):
-                changed = True
+            if self.ocr is not None and getattr(self.ocr, "ready", False):
+                ocr_probs = (
+                    await self._run_locked(self.ocr.extract_scores, cropped, onnx_lock_fn, sequential)
+                    if cropped is not None else {}
+                )
+                if not ocr_probs:
+                    ocr_probs = await self._run_locked(
+                        self.ocr.extract_scores, data, onnx_lock_fn, sequential
+                    )
+                if ocr_probs:
+                    blended = _blend_probs(usable, ocr_probs, zs_clip, zs_local, ocr_alpha)
+                    ocr_haz = any(float(ocr_probs.get(h, 0.0)) >= 0.50 for h in HAZARD_IDS)
+                    if blended or ocr_haz:
+                        last_ocr = ocr_probs
+                    if blended:
+                        changed = True
+        finally:
+            if cropped is not None:
+                cropped.close()
+        if ocr_out is not None and last_ocr:
+            ocr_out.update(last_ocr)
         return changed
 
     @staticmethod

@@ -142,10 +142,11 @@ def _hazard_warning(cats: dict) -> list[str]:
 class Orchestrator:
     def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
                  llm=None, clip=None, sup_head=None, knn_bank=None,
-                 student=None, conformal=None, wave4=None) -> None:
+                 student=None, conformal=None, wave4=None, meta_stacker=None) -> None:
         self.local, self.azure, self.recicl, self.llm = local, azure, recicl, llm
         self.sup_head, self.knn_bank = sup_head, knn_bank
-        self.student, self.conformal, self.wave4 = student, conformal, wave4
+        self.student, self.conformal = student, conformal
+        self.wave4, self.meta_stacker = wave4, meta_stacker
         self.sources = []
         if local is not None:
             self.sources.append(("local_onnx", local))
@@ -346,30 +347,21 @@ class Orchestrator:
             if ok and (scores := _score(pairs, name, local_obj))
         }
         zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
-        e_c, e_l = embeddings.get("clip"), embeddings.get("local_onnx")
-        knn_match = (
-            knn_bank.query(e_c, e_l)
-            if (knn_bank is not None and knn_bank.ready and zs_clip and zs_local) else None
-        )
-        sup_veto = (knn_bank is not None and knn_bank.overrides_sup_head(knn_match)) or (
-            bool(stu_probs) and student is not None and student.overrides_sup_head(stu_probs)
-        )
+        knn_match, sup_probs, t4_disagree = None, None, False
+        meta_stacker = getattr(self, "meta_stacker", None)
         if zs_clip and zs_local:
-            uc, ul = usable["clip"], usable["local_onnx"]
-            if sup_head is not None and sup_head.ready and not sup_veto:
-                uc, ul = sup_head.blend(e_c, e_l, uc, ul, st.sup_head_alpha) or (uc, ul)
-            if knn_match is not None and knn_bank is not None:
-                uc, ul = knn_bank.blend(knn_match, uc, ul, zs_clip, zs_local, st.knn_alpha) or (uc, ul)
+            fused = gen2_router.fuse_tier4(
+                usable, embeddings, t1, student, sup_head, knn_bank, meta_stacker, st
+            )
+            usable["clip"], usable["local_onnx"] = fused.clip_probs, fused.local_probs
+            knn_match, sup_probs, t4_disagree = (
+                fused.knn_match, fused.sup_probs, fused.disagree
+            )
             if stu_probs and student is not None:
-                uc, ul = student.blend(
-                    stu_probs, uc, ul, zs_clip, zs_local, st.student_tier4_alpha,
-                    has_knn=knn_match is not None,
-                ) or (uc, ul)
                 results.insert(0, ("student", True, _pairs(_get(stu_res, "top", []))))
                 timings["student"] = t_stu
                 if stu_subs:
                     sublabels["student"] = stu_subs
-            usable["clip"], usable["local_onnx"] = uc, ul
         elif stu_probs and student is not None and "local_onnx" not in usable and stu_res is not None:
             usable["local_onnx"] = stu_probs
             results = [r for r in results if r[0] != "local_onnx"]
@@ -380,11 +372,34 @@ class Orchestrator:
             local_obj = student
         first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
         wave4 = getattr(self, "wave4", None)
-        if wave4 is not None and (first is None or first.status != "ok" or first.agreement != "full"):
+        need_w4 = first is None or first.status != "ok" or first.agreement != "full" or (
+            t4_disagree and first.confidence < 0.72
+        )
+        if wave4 is not None and need_w4:
+            ocr_out: dict[str, float] = {}
             ok_w4 = await wave4.refine_local(
                 data, usable, zs_clip or {}, zs_local or {}, student,
                 knn_match is not None, _onnx_lock, st.onnx_sequential, st.crop_alpha, st.ocr_alpha,
+                ocr_out=ocr_out,
             )
+            if (
+                ocr_out
+                and meta_stacker is not None
+                and getattr(meta_stacker, "ready", False)
+                and zs_clip and zs_local and stu_probs
+            ):
+                refused = meta_stacker.fuse(
+                    stu_probs, zs_clip, zs_local,
+                    sup_probs=sup_probs, knn_match=knn_match, ocr_probs=ocr_out,
+                )
+                crop_veto = any(
+                    max(usable["clip"].get(h, 0.0), usable["local_onnx"].get(h, 0.0)) >= 0.25
+                    and (not refused or refused.get(h, 0.0) < 0.25)
+                    for h in aggregator.HAZARD_IDS
+                )
+                if refused and not crop_veto:
+                    usable["clip"] = usable["local_onnx"] = refused
+                    ok_w4 = True
             if ok_w4:
                 first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 
@@ -468,6 +483,7 @@ def build_orchestrator() -> Orchestrator:
         student=_build_opt("app.sources.vision_student", "VisionStudent"),
         conformal=_build_opt("app.conformal", "ConformalGate"),
         wave4=_build_opt("app.wave4", "Wave4Refiner"),
+        meta_stacker=_build_opt("app.meta_stacker", "MetaStacker"),
     )
 
 

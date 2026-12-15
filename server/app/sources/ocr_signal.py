@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.config import get_settings
 from app.imaging import PreparedImage
@@ -24,29 +24,71 @@ _DET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 # High-precision packaging & hazard tokens only; raw OCR text is never stored or logged.
 ALLOWLIST_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("medical", re.compile(
-        r"\b(mg\s*/\s*ml|mcg|tablets?|capsules?|syringes?|sterile|pharma(?:cy|ceutical)?|"
-        r"rx\s*only|paracetamol|acetaminophen|ibuprofen|amoxicillin|insulin|antibiotic|"
-        r"bandage|gauze|antiseptic|ointment|ampoule|vial)\b", re.I,
+        r"(?<![a-z0-9])(?:\d{1,4}\s*mg\s*/\s*ml|(?:50|100|200|250|400|500|850|1000)\s*mg|"
+        r"mcg|tablets?|capsules?|caplets?|syringes?|sterile|pharma(?:cy|ceutical)?|"
+        r"rx\s*only|paracetamol|acetaminophen|ibuprofen|amoxicillin|aspirin|panadol|"
+        r"insulin|antibiotic|bandage|gauze|antiseptic|ointment|ampoule|vial|betadine|"
+        r"surgical|kn95|n95|ffp2|analgesic|antihistamine|omeprazole|metformin|"
+        r"diclofenac|azithromycin|ciprofloxacin|penicillin|augmentin|voltaren|brufen)(?![a-z0-9])|"
+        r"(?:باراسيتامول|بنادول|مضاد\s*حيوي|أقراص|كبسولات|حقنة|سرنجة|معقم|صيدلية|مرهم|شراب\s*دوائي)",
+        re.I,
     )),
     ("battery", re.compile(
-        r"\b(li[\-\s]?ion|lithium|alkaline|ni[\-\s]?mh|ni[\-\s]?cd|cr2032|cr2025|lr6|lr03|"
-        r"duracell|energizer|1\.5\s*v|3\.7\s*v|9\s*v|mah)\b|"
-        r"\b(?:alkaline|batter(?:y|ies))\s+(?:aa|aaa)\b|"
-        r"\b(?:aa|aaa)\s+(?:batter(?:y|ies)|alkaline|1\.5\s*v)\b", re.I,
+        r"(?<![a-z])(?:li[\-\s]?ion|lithium|alkaline|ni[\-\s]?mh|ni[\-\s]?cd|cr\d{3,4}a?|"
+        r"lr0?3|lr6|duracell|energizer|eveready|varta|rayovac|1\.5\s*v|3\.7\s*v|9\s*v|12\s*v|"
+        r"\d{3,4}\s*mah|rechargeable)(?![a-z])|"
+        r"(?<![a-z])(?:alkaline|batter(?:y|ies))\s+(?:aa|aaa)(?![a-z])|"
+        r"(?<![a-z])(?:aa|aaa)\s+(?:batter(?:y|ies)|alkaline|1\.5\s*v)(?![a-z])|"
+        r"(?:بطارية|بطاريات|ليثيوم|قلوية)",
+        re.I,
     )),
     ("hazardous_chemical", re.compile(
-        r"\b(bleach|clorox|corrosive|flammable|poison|toxic|insecticide|pesticide|"
-        r"herbicide|solvent|acetone|turpentine|ammonia|caustic|hydrochloric|sulfuric|"
-        r"drain\s*cleaner)\b", re.I,
+        r"(?<![a-z])(?:bleach|clorox|corrosive|flammable|poison|toxic|insecticide|"
+        r"pesticide|herbicide|solvent|acetone|turpentine|ammonia|caustic|hydrochloric|"
+        r"sulfuric|drain\s*cleaner|aerosol|disinfectant|chlorine|thinner|motor\s*oil|"
+        r"antifreeze|dettol|harpic|baygon|pif\s*paf)(?![a-z])|"
+        r"(?:كلوركس|مبيض|قاتل\s*حشرات|مبيد|مادة\s*كيميائية|قابل\s*للاشتعال|سام|ديتول)",
+        re.I,
     )),
-    ("carton_beverage", re.compile(r"\b(tetra\s*pak|tetrapak|tetra\s*brik|elopak|uht\s*milk)\b", re.I)),
-    ("plastic_pet", re.compile(r"\b(pete|pet\s*1|rpet)\b", re.I)),
-    ("plastic_hdpe", re.compile(r"\b(hdpe|pe[\-\s]?hd)\b", re.I)),
-    ("plastic_pvc", re.compile(r"\b(pvc)\b", re.I)),
-    ("plastic_ldpe", re.compile(r"\b(ldpe|pe[\-\s]?ld)\b", re.I)),
-    ("plastic_pp", re.compile(r"\b(polypropylene|pp\s*5)\b", re.I)),
-    ("plastic_ps", re.compile(r"\b(polystyrene|eps)\b", re.I)),
-    ("metal_aluminum", re.compile(r"\b(alumin(?:um|ium)|alu\s*41)\b", re.I)),
+    ("carton_beverage", re.compile(
+        r"(?<![a-z])(?:tetra\s*pak|tetrapak|tetra\s*brik|elopak|uht\s*milk|juice\s*blend|"
+        r"fruit\s*juice|orange\s*juice|apple\s*juice|nectar|100%\s*juice|pur\s*jus|"
+        r"almarai|nadec|kdd|suntop|lacnor)(?![a-z])|"
+        r"(?:تترا\s*باك|حليب\s*طويل\s*الأمد|عصير|نكتار)",
+        re.I,
+    )),
+    ("plastic_pet", re.compile(
+        r"(?<![a-z])(?:pete|pet\s*1|rpet|mineral\s*water|spring\s*water|drinking\s*water|"
+        r"purified\s*water|evian|aquafina|dasani|masafi)(?![a-z])|"
+        r"(?:مياه\s*شرب|مياه\s*معدنية)",
+        re.I,
+    )),
+    ("plastic_hdpe", re.compile(
+        r"(?<![a-z])(?:hdpe|pe[\-\s]?hd|shampoo|conditioner|body\s*wash|shower\s*gel|"
+        r"fabric\s*softener|laundry\s*detergent|dishwashing\s*liquid|liquid\s*soap|"
+        r"pantene|sunsilk|head\s*&\s*shoulders|fairy|persil|ariel|tide)(?![a-z])|"
+        r"(?:شامبو|بلسم|مسحوق\s*غسيل|سائل\s*جلي)",
+        re.I,
+    )),
+    ("plastic_pvc", re.compile(r"(?<![a-z])(?:pvc|upvc|vinyl\s*pipe)(?![a-z])", re.I)),
+    ("plastic_ldpe", re.compile(r"(?<![a-z])(?:ldpe|pe[\-\s]?ld|cling\s*film)(?![a-z])", re.I)),
+    ("plastic_pp", re.compile(
+        r"(?<![a-z])(?:polypropylene|pp\s*5|yoghurt|yogurt|margarine)(?![a-z])|"
+        r"(?:لبن\s*زبادي|زبادي)",
+        re.I,
+    )),
+    ("plastic_ps", re.compile(r"(?<![a-z])(?:polystyrene|styrofoam|eps\s*foam)(?![a-z])", re.I)),
+    ("metal_aluminum", re.compile(
+        r"(?<![a-z])(?:alumin(?:um|ium)|alu\s*41|energy\s*drink|red\s*bull|"
+        r"monster\s*energy|soda\s*can)(?![a-z])|(?:ألمنيوم|مشروب\s*طاقة)",
+        re.I,
+    )),
+    ("ewaste_small", re.compile(
+        r"(?<![a-z])(?:usb|hdmi|bluetooth|wi[\-\s]?fi|charger|adapter|router|"
+        r"earphones?|headphones?|power\s*bank|thinkpad)(?![a-z])|"
+        r"(?:شاحن|سماعة|راوتر)",
+        re.I,
+    )),
 )
 
 
@@ -106,8 +148,8 @@ class LocalOcrSignal:
         rec_path: str | Path | None,
         dict_path: str | Path = DEFAULT_DICT_PATH,
         threads: int = 2,
-        limit_side: int = 480,
-        min_conf: float = 0.65,
+        limit_side: int = 640,
+        min_conf: float = 0.55,
         det_session=None,
         rec_session=None,
         expected_det_sha256: str = "",
@@ -195,11 +237,11 @@ class LocalOcrSignal:
         txt = "".join(chars).strip()
         return txt if (txt and picked and float(np.mean(picked)) >= self.min_conf) else None
 
-    def extract_scores(self, prepared: PreparedImage) -> dict[str, float]:
-        """Run Det+Rec and return ONLY allowlisted category scores (zero raw text retained)."""
-        if not self.ready:
-            return {}
-        img = prepared.image if prepared.image.mode == "RGB" else prepared.image.convert("RGB")
+    def _scan_image(self, src_img: Image.Image) -> dict[str, float]:
+        img = src_img if src_img.mode == "RGB" else src_img.convert("RGB")
+        # Boost contrast gently only on flat low-contrast labels without mutating caller image.
+        if float(np.asarray(img, dtype=np.float32).std()) < 42.0:
+            img = ImageOps.autocontrast(img, cutoff=1)
         w, h = img.size
         scale = min(1.0, self.limit_side / max(1, w, h))
         rw = max(32, int(round((w * scale) / 32)) * 32)
@@ -210,7 +252,7 @@ class LocalOcrSignal:
         prob = np.asarray(self._det.run(None, {self._det_in: det_in})[0], dtype=np.float32)[0, 0]
         sx, sy = w / rw, h / rh
         decoded: list[str] = []
-        for x0, y0, x1, y1 in _text_boxes(prob > 0.30):
+        for x0, y0, x1, y1 in _text_boxes(prob > 0.22, min_area=12, max_boxes=16):
             cx0, cy0, cx1, cy1 = int(x0 * sx), int(y0 * sy), int(x1 * sx), int(y1 * sy)
             if cx1 - cx0 < 8 or cy1 - cy0 < 6:
                 continue
@@ -227,6 +269,18 @@ class LocalOcrSignal:
         scores = match_allowlist(decoded)
         decoded.clear()
         return scores
+
+    def extract_scores(
+        self, prepared: PreparedImage, roi: PreparedImage | None = None
+    ) -> dict[str, float]:
+        """Run Det+Rec (cropped ROI first) and return ONLY allowlisted category scores."""
+        if not self.ready:
+            return {}
+        if roi is not None:
+            scores = self._scan_image(roi.image)
+            if scores:
+                return scores
+        return self._scan_image(prepared.image)
 
     def selftest(self) -> dict:
         t0 = time.perf_counter()
