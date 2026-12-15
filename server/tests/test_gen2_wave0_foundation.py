@@ -63,18 +63,20 @@ def test_modal_guard_budget_privacy_and_volume_purge(tmp_path: Path, monkeypatch
     def _fake_run(cmd, **_kw):
         calls.append(cmd)
         if "list" in cmd:
-            return _Proc(json.dumps([{"Name": "wasteai-gen2-tmp"}, {"Name": "other-vol"}]))
+            return _Proc(json.dumps([
+                {"name": "wasteai-gen2-tmp"}, {"Name": "wasteai-old"}, {"name": "other-vol"},
+            ]))
         return _Proc("")
 
     monkeypatch.setattr(mg.subprocess, "run", _fake_run)
     with pytest.raises(ValueError, match="prefix"):
         mg.purge_volumes(["modal"], prefix="   ", confirm=True)
     dry = mg.purge_volumes(["modal"], prefix="wasteai-", confirm=False)
-    assert dry == ["wasteai-gen2-tmp"]
+    assert dry == ["wasteai-gen2-tmp", "wasteai-old"]
     assert not any("delete" in c for c in calls)
 
     deleted = mg.purge_volumes(["modal"], prefix="wasteai-", confirm=True)
-    assert deleted == ["wasteai-gen2-tmp"]
+    assert deleted == ["wasteai-gen2-tmp", "wasteai-old"]
     assert any("delete" in c and "wasteai-gen2-tmp" in c for c in calls)
 
 

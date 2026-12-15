@@ -124,8 +124,8 @@ def list_volumes(modal_bin: list[str] | None = None) -> list[str]:
     parsed = json.loads(raw)
     names: list[str] = []
     for item in parsed:
-        if isinstance(item, dict) and item.get("Name"):
-            names.append(str(item["Name"]))
+        if isinstance(item, dict) and (item.get("Name") or item.get("name")):
+            names.append(str(item.get("Name") or item.get("name")))
         elif isinstance(item, str):
             names.append(item)
     return names
