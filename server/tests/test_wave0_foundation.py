@@ -105,13 +105,13 @@ def test_orchestrator_runs_local_onnx_sequentially(monkeypatch):
     class _ClipSrc:
         enabled = True
 
-        async def classify_rich(self, data):
+        async def embed_and_classify(self, data):
             nonlocal active, peak
             active += 1
             peak = max(peak, active)
             await asyncio.sleep(0.02)
             active -= 1
-            return {"ok": True, "top": [{"label": "glass", "score": 0.9}]}, {}
+            return {"ok": True, "top": [{"label": "glass", "score": 0.9}]}, {}, None
 
     class _Off:
         enabled = False

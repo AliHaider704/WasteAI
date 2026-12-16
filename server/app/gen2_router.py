@@ -236,3 +236,115 @@ def attach_aux_sources(
             sublabels["vit_t4"] = vit_subs
 
 
+def apply_student_fallback(
+    usable: dict[str, dict[str, float]],
+    results: list,
+    timings: dict[str, int],
+    sublabels: dict[str, dict],
+    t1: Tier1Result,
+    student,
+    local_obj,
+    pairs_fn,
+) -> tuple[list, object]:
+    """Use Tier-1 student as `local_onnx` fallback when Tier-4 local source is missing."""
+    if t1.stu_probs and student is not None and "local_onnx" not in usable and t1.stu_res is not None:
+        usable["local_onnx"] = t1.stu_probs
+        results = [r for r in results if r[0] != "local_onnx"]
+        results.append(("local_onnx", True, pairs_fn(getattr(t1.stu_res, "top", []))))
+        timings["local_onnx"] = t1.t_stu
+        if t1.stu_subs:
+            sublabels["local_onnx"] = t1.stu_subs
+        return results, student
+    return results, local_obj
+
+
+async def apply_wave4_refinement(
+    wave4,
+    first,
+    t4_disagree: bool,
+    data,
+    usable: dict[str, dict[str, float]],
+    zs_clip: dict[str, float] | None,
+    zs_local: dict[str, float] | None,
+    student,
+    knn_match,
+    sup_probs: dict[str, float] | None,
+    stu_probs: dict[str, float],
+    vit_probs: dict[str, float],
+    meta_stacker,
+    st,
+    onnx_lock_fn,
+    deadline: float | None = None,
+) -> bool:
+    """Run conditional Wave-4 crop/OCR refinement and guarded MetaStacker re-fusion."""
+    need_w4 = first is None or first.status != "ok" or first.agreement != "full" or (
+        t4_disagree and first.confidence < 0.72
+    )
+    if wave4 is None or not need_w4:
+        return False
+    ocr_out: dict[str, float] = {}
+    ok_w4 = await wave4.refine_local(
+        data, usable, zs_clip or {}, zs_local or {}, student,
+        knn_match is not None, onnx_lock_fn, st.onnx_sequential, st.crop_alpha, st.ocr_alpha,
+        ocr_out=ocr_out, deadline=deadline,
+    )
+    if (ocr_out and meta_stacker is not None and getattr(meta_stacker, "ready", False)
+            and zs_clip and zs_local and stu_probs):
+        refused = meta_stacker.fuse(
+            stu_probs, zs_clip, zs_local, sup_probs=sup_probs,
+            knn_match=knn_match, ocr_probs=ocr_out, vit_probs=vit_probs,
+        )
+        crop_veto = any(
+            max(usable["clip"].get(h, 0.0), usable["local_onnx"].get(h, 0.0)) >= 0.25
+            and (not refused or refused.get(h, 0.0) < 0.25)
+            for h in HAZARD_IDS
+        )
+        if refused and not crop_veto:
+            usable["clip"] = usable["local_onnx"] = refused
+            ok_w4 = True
+    return ok_w4
+
+
+async def resolve_tier4_stage(
+    vit_t4,
+    usable: dict[str, dict[str, float]],
+    embeddings: dict[str, object],
+    t1: Tier1Result,
+    results: list,
+    timings: dict[str, int],
+    sublabels: dict[str, dict],
+    data,
+    student,
+    sup_head,
+    knn_bank,
+    meta_stacker,
+    st,
+    onnx_lock_fn,
+    timeout: float,
+    local_obj,
+    pairs_fn,
+    deadline: float | None = None,
+) -> tuple[list, object, dict | None, dict | None, object, dict | None, dict[str, float], bool]:
+    """Run Tier-4 ViT + fusion/MetaStacker or fallback to student `local_onnx` scores."""
+    zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
+    if zs_clip and zs_local:
+        vit_res, vit_subs, vit_probs, t_vit = await run_vit_tier4(
+            vit_t4, data, st, onnx_lock_fn, timeout, deadline=deadline,
+        )
+        fused = fuse_tier4(
+            usable, embeddings, t1, student, sup_head, knn_bank, meta_stacker, st, vit_probs,
+        )
+        usable["clip"], usable["local_onnx"] = fused.clip_probs, fused.local_probs
+        attach_aux_sources(
+            results, timings, sublabels, t1.stu_res, t1.stu_subs, t1.stu_probs, t1.t_stu,
+            student, vit_res, vit_subs, vit_probs, t_vit, pairs_fn,
+        )
+        return (
+            results, local_obj, zs_clip, zs_local,
+            fused.knn_match, fused.sup_probs, vit_probs, fused.disagree,
+        )
+    results, local_obj = apply_student_fallback(
+        usable, results, timings, sublabels, t1, student, local_obj, pairs_fn)
+    return results, local_obj, zs_clip, zs_local, None, None, {}, False
+
+

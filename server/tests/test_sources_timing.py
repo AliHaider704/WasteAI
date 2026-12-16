@@ -1,12 +1,15 @@
 # File: server/tests/test_sources_timing.py
 """A30: per-source elapsed_ms (int on a miss, null on a cache hit) and the reason list."""
 import asyncio
+from types import SimpleNamespace
 
 from app import orchestrator
 from app.schemas import SourceResult
 
 
 class _Fake:
+    enabled = True
+
     def __init__(self, label, score, delay=0.0):
         self.label, self.score, self.delay = label, score, delay
 
@@ -16,9 +19,9 @@ class _Fake:
 
 
 def _orch():
-    o = orchestrator.Orchestrator.__new__(orchestrator.Orchestrator)
-    o.sources = [("local_onnx", _Fake("plastic", 0.9, 0.02)), ("azure", _Fake("bottle", 0.8))]
-    return o
+    return orchestrator.Orchestrator(
+        _Fake("plastic", 0.9, 0.02), _Fake("bottle", 0.8), SimpleNamespace(enabled=False),
+    )
 
 
 def _run():
