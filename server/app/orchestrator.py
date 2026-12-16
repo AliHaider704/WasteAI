@@ -88,7 +88,7 @@ def _clip_items(p) -> list[dict]:
 
 
 def _is_identity_source(name: str, local_obj) -> bool:
-    if name in ("clip", "student"):
+    if name in ("clip", "student", "vit_t4"):
         return True
     if name == "local_onnx" and local_obj is not None:
         return local_obj.__class__.__name__ in ("VisionClip", "VisionStudent") or bool(
@@ -342,11 +342,11 @@ class Orchestrator:
             if ok and (scores := _score(pairs, name, local_obj))
         }
         zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
-        vit_probs = (
+        vit_res, vit_subs, vit_probs, t_vit = (
             await gen2_router.run_vit_tier4(
                 getattr(self, "vit_t4", None), data, st, _onnx_lock, TIMEOUT
             )
-            if (zs_clip and zs_local) else {}
+            if (zs_clip and zs_local) else (None, {}, {}, 0)
         )
         knn_match, sup_probs, t4_disagree = None, None, False
         meta_stacker = getattr(self, "meta_stacker", None)
@@ -358,11 +358,10 @@ class Orchestrator:
             knn_match, sup_probs, t4_disagree = (
                 fused.knn_match, fused.sup_probs, fused.disagree
             )
-            if stu_probs and student is not None:
-                results.insert(0, ("student", True, _pairs(_get(stu_res, "top", []))))
-                timings["student"] = t_stu
-                if stu_subs:
-                    sublabels["student"] = stu_subs
+            gen2_router.attach_aux_sources(
+                results, timings, sublabels, stu_res, stu_subs, stu_probs, t_stu, student,
+                vit_res, vit_subs, vit_probs, t_vit, _pairs,
+            )
         elif stu_probs and student is not None and "local_onnx" not in usable and stu_res is not None:
             usable["local_onnx"] = stu_probs
             results = [r for r in results if r[0] != "local_onnx"]

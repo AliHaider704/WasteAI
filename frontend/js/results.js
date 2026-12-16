@@ -152,7 +152,7 @@ function whyPanel(result) {
   });
   details.append(list);
   const ev = result.evidence;
-  const localNames = ["clip", "local_onnx", "student"];
+  const localNames = ["clip", "local_onnx", "student", "vit_t4"];
   const hasCloud = (result.sources || []).some((s) => s.ok && !localNames.includes(s.name));
   const localOk = (result.sources || []).filter((s) => s.ok && localNames.includes(s.name)).length;
   if (hasCloud && ev && typeof ev.cloud_share === "number") {

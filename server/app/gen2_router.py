@@ -180,19 +180,54 @@ async def run_vit_tier4(
     st,
     onnx_lock_fn,
     timeout: float,
-) -> dict[str, float]:
+) -> tuple[object | None, dict[str, dict], dict[str, float], int]:
     """Run optional Tier-4 DINOv3 ViT-Base specialist strictly on non-early-exit requests."""
     if vit_t4 is None or not getattr(vit_t4, "ready", False):
-        return {}
+        return None, {}, {}, 0
+    t0 = time.perf_counter()
     try:
         if st.onnx_sequential:
             async with onnx_lock_fn():
                 out = await asyncio.wait_for(vit_t4.classify_full(data), timeout)
         else:
             out = await asyncio.wait_for(vit_t4.classify_full(data), timeout)
-        res, _, probs = out
-        return probs if (getattr(res, "ok", False) and probs) else {}
+        res, subs, probs = out
+        t_ms = max(0, int((time.perf_counter() - t0) * 1000))
+        if getattr(res, "ok", False) and probs:
+            return res, subs or {}, probs, t_ms
+        return None, {}, {}, t_ms
     except Exception:
-        return {}
+        return None, {}, {}, max(0, int((time.perf_counter() - t0) * 1000))
+
+
+def attach_aux_sources(
+    results: list,
+    timings: dict[str, int],
+    sublabels: dict[str, dict],
+    stu_res,
+    stu_subs: dict,
+    stu_probs: dict[str, float],
+    t_stu: int,
+    student,
+    vit_res,
+    vit_subs: dict,
+    vit_probs: dict[str, float],
+    t_vit: int,
+    pairs_fn,
+) -> None:
+    """Attach active student and Tier-4 ViT engines to results[] for UI diagram visibility."""
+    if stu_probs and student is not None:
+        results.insert(0, ("student", True, pairs_fn(getattr(stu_res, "top", []))))
+        timings["student"] = t_stu
+        if stu_subs:
+            sublabels["student"] = stu_subs
+    if vit_probs and vit_res is not None:
+        v_top = pairs_fn(getattr(vit_res, "top", [])) or sorted(
+            vit_probs.items(), key=lambda kv: (-kv[1], kv[0])
+        )[:3]
+        results.append(("vit_t4", True, v_top))
+        timings["vit_t4"] = t_vit
+        if vit_subs:
+            sublabels["vit_t4"] = vit_subs
 
 

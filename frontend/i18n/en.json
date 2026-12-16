@@ -164,6 +164,7 @@
   "batch.start": "Analyze {n} photos",
   "source.clip": "Primary local vision engine",
   "source.student": "Fast local classifier",
+  "source.vit_t4": "Specialized local classifier",
   "why.local_dual": "Analyzed locally by the on-server vision engines.",
   "why.local_fast": "Classified locally by the fast classifier without extra engines."
 }

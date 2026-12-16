@@ -3,6 +3,7 @@
   "clip": "SigLIP2-Large",
   "local_onnx": "MobileCLIP2-S3",
   "student": "DINOv3-ConvNeXt",
+  "vit_t4": "DINOv3-ViT",
   "azure": "Azure AI Vision",
   "reciclapi": "ReciclAPI",
   "llm": "Gemini"

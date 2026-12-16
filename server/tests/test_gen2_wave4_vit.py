@@ -150,6 +150,8 @@ def test_orchestrator_vit_t4_skips_early_exit_and_preserves_health_contract(monk
     )
     res_exit = asyncio.run(orch_exit.run(_prep(), "en", "req-early"))
     assert res_exit["category"]["id"] == "glass" and vit.calls == 0
+    assert all(s["name"] != "vit_t4" for s in res_exit["sources"])
+    assert not any(r.startswith("vit_t4:") for r in res_exit["reason"])
 
     # Frozen /api/v1/health keys untouched; vit_t4 surfaced only in deep()
     assert set(orch_exit.statuses()) == {"local_onnx", "azure", "reciclapi", "llm", "clip"}
@@ -225,6 +227,8 @@ def test_orchestrator_vit_t4_active_consensus_and_hazard_preservation(monkeypatc
     res_ok = asyncio.run(orch_ok.run(_prep(), "en", "req-active-ok"))
     assert vit_benign.calls == 1
     assert res_ok["status"] == "ok" and res_ok["category"]["id"] == "carton_beverage"
+    assert any(s["name"] == "vit_t4" and s["ok"] for s in res_ok["sources"])
+    assert any(r.startswith("vit_t4:") for r in res_ok["reason"])
 
     # High #1 regression guard: benign student/CLIP + ViT hazard (>= 0.12) must never emit benign "ok"
     for vit_haz in ({"medical": 0.85, "plastic_pet": 0.10}, {"medical": 0.42, "plastic_pet": 0.45}):
