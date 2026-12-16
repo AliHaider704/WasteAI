@@ -182,7 +182,7 @@ def test_safe_early_exit_skips_tier4_and_matches_contract(monkeypatch):
     clip = _CountingSource("clip", [{"label": "glass", "score": 0.9}])
     local = _CountingSource("local_onnx", [{"label": "glass", "score": 0.9}])
     azure = _CountingSource("azure", [{"label": "glass", "score": 0.9}])
-    orch = Orchestrator(local, azure, _CountingSource("reciclapi", []), None, clip=clip,
+    orch = Orchestrator(local, azure, _CountingSource("reciclapi", []), clip=clip,
                         student=stu, conformal=ConformalGate(data=_fake_calib(cats)))
     azure.enabled = True
     orch.recicl.enabled = False
@@ -220,7 +220,7 @@ def test_tier4_escalation_vetoes_sup_head_and_preserves_battery_hazard(monkeypat
     rec = _CountingSource("reciclapi", [])
     rec.enabled = False
     spy_sup = _SpySupHead()
-    orch = Orchestrator(loc_m, az, rec, None, clip=clip_m, sup_head=spy_sup,
+    orch = Orchestrator(loc_m, az, rec, clip=clip_m, sup_head=spy_sup,
                         student=stu_med, conformal=ConformalGate(data=_fake_calib(cats)))
     out_m = asyncio.run(orch.run(_prep(), "en", "req-med-1"))
     assert out_m["hazard"] is True and out_m["category"]["id"] == "medical"
@@ -236,17 +236,17 @@ def test_tier4_escalation_vetoes_sup_head_and_preserves_battery_hazard(monkeypat
     loc_b = _CountingSource(
         "local_onnx", [{"label": "battery", "score": 0.44}, {"label": "metal_other", "score": 0.42}]
     )
-    orch_b = Orchestrator(loc_b, az, rec, None, clip=clip_b,
+    orch_b = Orchestrator(loc_b, az, rec, clip=clip_b,
                           student=stu_ben, conformal=ConformalGate(data=_fake_calib(cats)))
     out_b = asyncio.run(orch_b.run(_prep(), "en", "req-bat-1"))
     assert out_b["hazard"] is True
-    assert set(orch_b.statuses()) <= {"local_onnx", "azure", "reciclapi", "llm", "clip"}
+    assert set(orch_b.statuses()) <= {"local_onnx", "azure", "reciclapi", "clip"}
 
     # 3) When Tier-4 local_onnx fails, student fallback replaces failed entry without duplicates
     loc_fail = _CountingSource("local_onnx", [], ok=False)
     clip_ok = _CountingSource("clip", [{"label": "glass", "score": 0.65}])
     stu_fb = _StubStudent(_probs(cats, {"glass": 0.45, "paper": 0.40}))
-    orch_fb = Orchestrator(loc_fail, az, rec, None, clip=clip_ok,
+    orch_fb = Orchestrator(loc_fail, az, rec, clip=clip_ok,
                            student=stu_fb, conformal=ConformalGate(data=_fake_calib(cats)))
     out_fb = asyncio.run(orch_fb.run(_prep(), "en", "req-fb-1"))
     loc_entries = [s for s in out_fb["sources"] if s["name"] == "local_onnx"]
@@ -294,7 +294,7 @@ def test_build_reasons_includes_all_running_models_even_when_dissenting_on_ok(mo
     az.enabled = False
     rec = _CountingSource("reciclapi", [])
     rec.enabled = False
-    orch = Orchestrator(loc, az, rec, None, clip=clip,
+    orch = Orchestrator(loc, az, rec, clip=clip,
                         student=stu, conformal=ConformalGate(data=_fake_calib(cats)))
     out = asyncio.run(orch.run(_prep(), "en", "req-dissent-1"))
     assert out["status"] == "ok" and out["category"]["id"] == "medical"

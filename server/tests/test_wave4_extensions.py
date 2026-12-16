@@ -252,5 +252,5 @@ def test_wave4_conditional_invocation_and_hazard_veto(monkeypatch):
     assert VisionStudent.overrides_sup_head({"carton_beverage": 0.6})
     az = type("Az", (), {"enabled": False, "status": lambda self: "disabled"})()
     rec = type("Rec", (), {"enabled": False})()
-    orch = Orchestrator(None, az, rec, None, wave4=w4)
-    assert set(orch.statuses()) <= {"local_onnx", "azure", "reciclapi", "llm", "clip"}
+    orch = Orchestrator(None, az, rec, wave4=w4)
+    assert set(orch.statuses()) <= {"local_onnx", "azure", "reciclapi", "clip"}

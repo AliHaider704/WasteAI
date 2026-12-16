@@ -188,7 +188,7 @@ def test_orchestrator_uses_sup_head_without_contract_leak(monkeypatch):
     assert out["status"] == "ok"
     assert out["category"]["id"] == "paper"
     assert {s["name"] for s in out["sources"]} == {"local_onnx", "clip"}
-    assert set(orch.statuses()) <= {"local_onnx", "azure", "reciclapi", "llm", "clip"}
+    assert set(orch.statuses()) <= {"local_onnx", "azure", "reciclapi", "clip"}
 
     # OOD orthogonal embedding -> sup_head abstains -> falls back to zero-shot cleanly
     ood_emb = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)

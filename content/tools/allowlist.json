@@ -21,7 +21,6 @@
     "DINOv3-ConvNeXt",
     "DINOv3-ViT",
     "Azure AI Vision",
-    "ReciclAPI",
-    "Gemini"
+    "ReciclAPI"
   ]
 }

@@ -162,7 +162,7 @@ async function start() {
       try {
         batch.lastSent = Date.now();
         batch.sentCount = (batch.sentCount || 0) + 1;
-        item.result = await classify(item.blob, document.documentElement.lang || "en", false);
+        item.result = await classify(item.blob, document.documentElement.lang || "en");
         item.state = "done";
         strikes = 0;
         break;

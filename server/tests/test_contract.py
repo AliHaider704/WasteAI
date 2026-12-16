@@ -26,8 +26,10 @@ def test_health():
     r = client.get("/api/v1/health")
     assert r.status_code == 200
     body = r.json()
-    base = {"local_onnx", "azure", "reciclapi", "llm"}
+    base = {"local_onnx", "azure", "reciclapi"}
     assert body["status"] == "ok" and base <= set(body["sources"]) <= (base | {"clip"})
+    assert "llm" not in body["sources"]
+    assert not (Path(__file__).resolve().parents[1] / "app" / "sources" / "vision_llm.py").exists()
     assert r.headers["x-content-type-options"] == "nosniff"
     assert "camera=(self)" in r.headers["permissions-policy"]
 
@@ -39,10 +41,7 @@ def test_categories_shape():
 
 
 class _FakeOrchestrator:
-    def llm_active(self):
-        return False
-
-    async def run(self, data, lang, request_id, allow_cloud_llm=False):
+    async def run(self, data, lang, request_id):
         return {
             "request_id": request_id,
             "status": "ok",

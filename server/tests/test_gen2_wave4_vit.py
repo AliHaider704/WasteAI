@@ -144,7 +144,7 @@ def test_orchestrator_vit_t4_skips_early_exit_and_preserves_health_contract(monk
     az = type("Az", (), {"enabled": False, "status": lambda self: "disabled"})()
     rec = type("Rec", (), {"enabled": False})()
     orch_exit = Orchestrator(
-        _ClipSrc([("glass", 0.9)]), az, rec, None,
+        _ClipSrc([("glass", 0.9)]), az, rec,
         clip=_ClipSrc([("glass", 0.9)]), student=_StuEarly(),
         conformal=_Conformal(), meta_stacker=_stacker_v8(), vit_t4=vit,
     )
@@ -154,7 +154,7 @@ def test_orchestrator_vit_t4_skips_early_exit_and_preserves_health_contract(monk
     assert not any(r.startswith("vit_t4:") for r in res_exit["reason"])
 
     # Frozen /api/v1/health keys untouched; vit_t4 surfaced only in deep()
-    assert set(orch_exit.statuses()) == {"local_onnx", "azure", "reciclapi", "llm", "clip"}
+    assert set(orch_exit.statuses()) == {"local_onnx", "azure", "reciclapi", "clip"}
     az.deep_check = lambda: asyncio.sleep(0, result={"status": "disabled"})
     deep_info = asyncio.run(orch_exit.deep())
     assert deep_info["vit_t4"]["status"] == "up"
@@ -219,7 +219,7 @@ def test_orchestrator_vit_t4_active_consensus_and_hazard_preservation(monkeypatc
     rec = type("Rec", (), {"enabled": False})()
     vit_benign = _VitT4({"carton_beverage": 0.92, "paper": 0.04})
     orch_ok = Orchestrator(
-        _ClipSrc([("carton_beverage", 0.70), ("paper", 0.25)]), az, rec, None,
+        _ClipSrc([("carton_beverage", 0.70), ("paper", 0.25)]), az, rec,
         clip=_ClipSrc([("carton_beverage", 0.65), ("paper", 0.30)]),
         student=_Stu({"paper": 0.50, "carton_beverage": 0.42}),
         conformal=_NoExit(), meta_stacker=_stacker_v8(), vit_t4=vit_benign,
@@ -233,7 +233,7 @@ def test_orchestrator_vit_t4_active_consensus_and_hazard_preservation(monkeypatc
     # High #1 regression guard: benign student/CLIP + ViT hazard (>= 0.12) must never emit benign "ok"
     for vit_haz in ({"medical": 0.85, "plastic_pet": 0.10}, {"medical": 0.42, "plastic_pet": 0.45}):
         orch_haz = Orchestrator(
-            _ClipSrc([("plastic_pet", 0.72), ("medical", 0.02)]), az, rec, None,
+            _ClipSrc([("plastic_pet", 0.72), ("medical", 0.02)]), az, rec,
             clip=_ClipSrc([("plastic_pet", 0.72), ("medical", 0.02)]),
             student=_Stu({"plastic_pet": 0.80, "glass": 0.10, "medical": 0.02}),
             conformal=_NoExit(), meta_stacker=_stacker_v8(), vit_t4=_VitT4(vit_haz),

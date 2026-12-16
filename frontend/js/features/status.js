@@ -8,7 +8,6 @@ const SRC_KEYS = {
   clip: "f.status.src.clip",
   azure: "f.status.src.azure",
   reciclapi: "f.status.src.reciclapi",
-  llm: "f.status.src.llm",
 };
 const STATE_KEYS = {
   up: "f.status.state.up",

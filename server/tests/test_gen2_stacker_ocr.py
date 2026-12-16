@@ -192,9 +192,9 @@ def test_orchestrator_v7_stacker_preserves_contract_and_fallback(monkeypatch):
     c2 = _ClipSrc([("cardboard", 0.55), ("carton_beverage", 0.35)], np.ones(768, np.float32))
     az = type("Az", (), {"enabled": False, "status": lambda self: "disabled"})()
     rec = type("Rec", (), {"enabled": False})()
-    orch = Orchestrator(c2, az, rec, None, clip=c1, student=_StuSrc(), meta_stacker=_sample_stacker())
+    orch = Orchestrator(c2, az, rec, clip=c1, student=_StuSrc(), meta_stacker=_sample_stacker())
     res = asyncio.run(orch.run(_prep(), "en", "req-v7"))
-    assert set(orch.statuses()) == {"local_onnx", "azure", "reciclapi", "llm", "clip"}
+    assert set(orch.statuses()) == {"local_onnx", "azure", "reciclapi", "clip"}
     assert res["status"] == "ok"
     assert res["category"]["id"] == "carton_beverage"
     assert [s["name"] for s in res["sources"]][:3] == ["student", "local_onnx", "clip"]
@@ -234,7 +234,7 @@ def test_orchestrator_v7_stacker_preserves_contract_and_fallback(monkeypatch):
     c2_b = _ClipSrc([("plastic_pet", 0.50), ("medical", 0.05)], np.ones(768, np.float32))
     w4_h = Wave4Refiner(cropper=_StubCropper(), ocr=_BenignOcr())
     orch_h = Orchestrator(
-        c2_b, az, rec, None, clip=c1_b,
+        c2_b, az, rec, clip=c1_b,
         student=_CropHazStu(), wave4=w4_h, meta_stacker=_sample_stacker(),
     )
     res_h = asyncio.run(orch_h.run(_prep(), "en", "req-crop-haz"))

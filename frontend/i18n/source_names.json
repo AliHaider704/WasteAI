@@ -5,6 +5,5 @@
   "student": "DINOv3-ConvNeXt",
   "vit_t4": "DINOv3-ViT",
   "azure": "Azure AI Vision",
-  "reciclapi": "ReciclAPI",
-  "llm": "Gemini"
+  "reciclapi": "ReciclAPI"
 }

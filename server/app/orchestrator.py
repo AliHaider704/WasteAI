@@ -9,7 +9,6 @@ from weakref import WeakKeyDictionary
 from app import aggregator, catalog, gen2_router, mapper, mapper_v2, policy, weighting
 from app.config import get_settings
 from app.sources.vision_azure import VisionAzure
-from app.sources.vision_llm import VisionLLM
 from app.sources.vision_reciclapi import VisionReciclAPI
 
 LOG = logging.getLogger("wasteai.health")
@@ -137,10 +136,10 @@ def _hazard_warning(cats: dict) -> list[str]:
 
 class Orchestrator:
     def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
-                 llm=None, clip=None, sup_head=None, knn_bank=None,
+                 clip=None, sup_head=None, knn_bank=None,
                  student=None, conformal=None, wave4=None, meta_stacker=None,
                  vit_t4=None) -> None:
-        self.local, self.azure, self.recicl, self.llm = local, azure, recicl, llm
+        self.local, self.azure, self.recicl = local, azure, recicl
         self.sup_head, self.knn_bank = sup_head, knn_bank
         self.student, self.conformal = student, conformal
         self.wave4, self.meta_stacker, self.vit_t4 = wave4, meta_stacker, vit_t4
@@ -191,14 +190,10 @@ class Orchestrator:
             "local_onnx": self.local_status(),
             "azure": self.azure.status(),
             "reciclapi": "up" if self.recicl.enabled else "disabled",
-            "llm": self.llm.status() if self.llm is not None else "disabled",
         }
         if self.clip is not None:
             out["clip"] = getattr(self.clip, "health", {}).get("status", "down")
         return out
-
-    def llm_active(self) -> bool:
-        return self.llm is not None and bool(self.llm.enabled)
 
     def _build_reasons(self, d, is_ok: bool, results, sublabels: dict, lang: str,
                        local_obj=None) -> list[str]:
@@ -285,7 +280,7 @@ class Orchestrator:
             out["evidence"] = ev
         return out
 
-    async def run(self, data, lang: str, request_id: str, allow_cloud_llm: bool = False) -> dict:
+    async def run(self, data, lang: str, request_id: str) -> dict:
         st = get_settings()
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
@@ -427,14 +422,6 @@ class Orchestrator:
         ):
             first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 
-        if (allow_cloud_llm and self.llm_active() and not (first and first.hazard)
-                and (first is None or first.status != "ok" or first.agreement == "none")):
-            name, ok, pairs = await _timed("llm", self.llm, data, timings, sublabels)
-            results.append((name, ok, pairs))
-            scores = _score(pairs, name, local_obj) if ok else {}
-            if scores:
-                usable[name] = scores
-
         if not usable:
             return {
                 "request_id": request_id, "status": "uncertain", "category": None,
@@ -477,7 +464,7 @@ def _build_opt(mod_name: str, cls_name: str, **kwargs):
 def build_orchestrator() -> Orchestrator:
     local = _build_clip(prefix="CLIP2", name="local_onnx")
     return Orchestrator(
-        local, VisionAzure.from_env(), VisionReciclAPI.from_env(), VisionLLM.from_env(),
+        local, VisionAzure.from_env(), VisionReciclAPI.from_env(),
         _build_clip(prefix="CLIP", name="clip"),
         sup_head=_build_opt("app.sources.vision_head", "VisionHead"),
         knn_bank=_build_opt("app.sources.knn_bank", "KnnBank"),

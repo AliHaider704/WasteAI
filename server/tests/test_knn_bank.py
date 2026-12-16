@@ -206,7 +206,7 @@ def test_orchestrator_medical_override_and_ood_passthrough(monkeypatch):
     assert out["status"] == "ok" and out["category"]["id"] == "medical"
     assert out["hazard"] is True
     assert {s["name"] for s in out["sources"]} == {"local_onnx", "clip"}
-    assert set(orch.statuses()) <= {"local_onnx", "azure", "reciclapi", "llm", "clip"}
+    assert set(orch.statuses()) <= {"local_onnx", "azure", "reciclapi", "clip"}
 
     # True OOD embedding (axis 4) -> knn abstains -> glass passes through cleanly
     e_ood = np.array([0.0, 0.0, 0.0, 0.0, 1.0], dtype=np.float32)

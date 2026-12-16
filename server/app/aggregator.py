@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from . import hierarchy, policy, weighting
 
 # Baseline weights (D-031). Runtime values come from env W_LOCAL, W_AZURE,
-# W_RECICLAPI, W_LLM via weights(). Defaults stay local-heavy until the A23/A24
+# W_RECICLAPI via weights(). Defaults stay local-heavy until the A23/A24
 # field report shows a cloud-heavy setting (e.g. W_AZURE=0.6, W_LOCAL=0.4) is not
 # worse. Rollback: unset the env vars (or set 0.4 / 0.6) and restart the service.
-WEIGHTS = {"local_onnx": 0.6, "azure": 0.4, "reciclapi": 0.2, "llm": 0.3, "clip": 0.3}
+WEIGHTS = {"local_onnx": 0.6, "azure": 0.4, "reciclapi": 0.2, "clip": 0.3}
 # Baseline values (A5/A7a, before A14): TEMPERATURE 1.0, OK_MIN 0.65,
 # SINGLE_OK_MIN 0.80, HAZARD_MIN 0.35. Change only from field data
 # (scripts/fit_temperature.py) and record before/after in DECISIONS.
@@ -78,7 +78,6 @@ def weights() -> dict[str, float]:
         "local_onnx": st.w_local,
         "azure": st.w_azure,
         "reciclapi": st.w_reciclapi,
-        "llm": st.w_llm,
         "clip": st.w_clip,
     }
     return {k: v for k, v in w.items()}

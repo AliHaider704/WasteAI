@@ -18,7 +18,6 @@ class _Fake:
 def _orch():
     o = orchestrator.Orchestrator.__new__(orchestrator.Orchestrator)
     o.sources = [("local_onnx", _Fake("plastic", 0.9, 0.02)), ("azure", _Fake("bottle", 0.8))]
-    o.llm = None
     return o
 
 

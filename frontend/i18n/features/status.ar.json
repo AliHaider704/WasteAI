@@ -15,6 +15,5 @@
   "f.status.src.clip": "محرك الرؤية المحلي الأول",
   "f.status.src.local_onnx": "محرك الرؤية المحلي الثاني",
   "f.status.src.azure": "خدمة الرؤية السحابية",
-  "f.status.src.reciclapi": "قاعدة بيانات إعادة التدوير",
-  "f.status.src.llm": "النموذج السحابي الاختياري"
+  "f.status.src.reciclapi": "قاعدة بيانات إعادة التدوير"
 }

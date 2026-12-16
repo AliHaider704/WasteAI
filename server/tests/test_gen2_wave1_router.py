@@ -238,7 +238,7 @@ def test_pre_exit_knn_hazard_and_disagreement_overrides(monkeypatch):
     out = asyncio.run(orch.run(prep, "en", "req-pre-haz"))
     assert c_src.calls == 1 and l_src.calls == 1
     assert out["category"]["id"] == "medical" and out["hazard"] is True
-    assert set(orch.statuses()) == {"local_onnx", "azure", "reciclapi", "llm", "clip"}
+    assert set(orch.statuses()) == {"local_onnx", "azure", "reciclapi", "clip"}
 
     # 2. Pre-Exit Disagreement Override: student says glass 92%, kNN says carton_beverage -> blocks Early Exit
     e_carton = np.zeros(16, dtype=np.float32)

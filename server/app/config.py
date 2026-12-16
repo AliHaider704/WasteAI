@@ -18,14 +18,11 @@ class Settings(BaseSettings):
     azure_cascade_only: bool = True
     reciclapi_key: str = ""
     log_level: str = "INFO"
-    llm_tiebreaker_enabled: bool = False
     azure_caption: bool = False  # A38: also ask Azure for a caption (env AZURE_CAPTION)
-    llm_daily_cap: int = 20
     # Source weights (D-031). Renormalized over the sources that answer.
     w_local: float = Field(0.6, gt=0, le=1)
     w_azure: float = Field(0.4, gt=0, le=1)
     w_reciclapi: float = Field(0.2, gt=0, le=1)
-    w_llm: float = Field(0.3, gt=0, le=1)
     w_clip: float = Field(0.3, gt=0, le=1)  # A40, used only when CLIP_ENABLED=true
     ok_full_min: float = Field(0.52, gt=0, le=1)
     ok_partial_min: float = Field(0.55, gt=0, le=1)

@@ -5,7 +5,6 @@
 
 import { classify, ApiError, store } from "./api.js";
 import { log } from "./log.js";
-import { createConsent } from "./consent.js";
 import { isCameraSupported, startCamera, stopCamera, grabFrame } from "./camera.js";
 
 const MAX_SIDE = 1024;
@@ -95,12 +94,11 @@ function build() {
   ui.cancel = el("button", "btn capture__cancel", "capture.cancel");
   [ui.shutter, ui.go, ui.pick, ui.retake, ui.analyze, ui.cancel].forEach((b) => (b.type = "button"));
 
-  ui.consent = createConsent();
   const buttons = el("div", "actions");
   buttons.append(ui.go, ui.pick, ui.shutter, ui.analyze, ui.retake, ui.cancel);
 
   ui.bottom = el("div", "capture__bottom");
-  ui.bottom.append(ui.hint, ui.status, ui.consent.node, buttons);
+  ui.bottom.append(ui.hint, ui.status, buttons);
 
   ui.fileCapture = fileInput(true);
   ui.fileGallery = fileInput(false);
@@ -155,7 +153,6 @@ function setMode(mode) {
   ["go", "shutter", "pick", "retake", "analyze", "cancel"].forEach((name) => {
     ui[name].hidden = !cfg.buttons.includes(name);
   });
-  ui.consent.setVisible(mode === "preview");
   ui.panel.setAttribute("aria-busy", String(mode === "loading" || mode === "processing"));
 }
 
@@ -169,7 +166,6 @@ function releasePhoto() {
   if (state.url) URL.revokeObjectURL(state.url);
   state.url = null;
   state.blob = null;
-  ui.consent.reset();
   ui.img.removeAttribute("src");
 }
 
@@ -390,7 +386,7 @@ async function analyze() {
   setMode("loading");
   say("loading.analyzing");
   try {
-    const result = await classify(state.blob, document.documentElement.lang || "en", ui.consent.isChecked());
+    const result = await classify(state.blob, document.documentElement.lang || "en");
     finish(result);
   } catch (err) {
     setMode("preview"); // keeps the photo preview

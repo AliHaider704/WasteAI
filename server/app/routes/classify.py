@@ -4,7 +4,7 @@ import logging
 import time
 import uuid
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Request, UploadFile
 
 from app import cache, concurrency, imaging
 from app.config import get_settings
@@ -20,14 +20,11 @@ LOG = logging.getLogger("wasteai.access")
 
 
 @router.post("/classify")
-async def classify(request: Request, image: UploadFile = File(...), lang: str = "en",
-                   allow_cloud_llm: int = Form(0)):
+async def classify(request: Request, image: UploadFile = File(...), lang: str = "en"):
     rid = str(uuid.uuid4())
     request.state.request_id = rid
     if lang not in ("ar", "en"):
         return build_error("invalid_request", "en", rid)
-    if allow_cloud_llm not in (0, 1):
-        return build_error("invalid_request", lang, rid)
     wait = ip_limiter.check(client_ip(request))
     if wait:
         return build_error("rate_limited", lang, rid, {"Retry-After": str(wait)})
@@ -45,10 +42,9 @@ async def classify(request: Request, image: UploadFile = File(...), lang: str = 
     del raw
     t0 = time.perf_counter()
     orch = get_orchestrator(request.app)
-    use_llm = allow_cloud_llm == 1 and orch.llm_active()
     key = cache.make_key(
         data.sha256.encode(),
-        lang + ("|llm" if use_llm else ""),
+        lang,
         get_settings().pipeline_ver,
     )
     hit = await cache.get(key)
@@ -63,7 +59,7 @@ async def classify(request: Request, image: UploadFile = File(...), lang: str = 
         return hit
     try:
         async with concurrency.limiter.slot():
-            result = await orch.run(data, lang, rid, use_llm)
+            result = await orch.run(data, lang, rid)
         if result.get("status") in ("ok", "uncertain"):
             await cache.put(key, result)
             await cache.record_issued(rid)
