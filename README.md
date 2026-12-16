@@ -42,14 +42,14 @@ WasteAI classifies a photo of an everyday waste item into one of 26 actionable b
 ```mermaid
 flowchart LR
     U[Browser UI<br/>RTL Arabic & LTR English] -->|POST /api/v1/classify| API[FastAPI Server<br/>Nginx TLS + rate limits]
-    API --> L1[SigLIP2-Large-256 INT8<br/>weight: 0.45]
-    API --> L2[MobileCLIP2-S3 FP32<br/>weight: 0.45]
-    L1 & L2 --> SUB[660 Bilingual Sub-Labels<br/>float16 .npz match < 2 ms]
-    L1 & L2 --> GATE{Consensus<br/>OK?}
-    GATE -->|Full or safe partial match| AGG[Weighted Aggregator &<br/>Extreme Hazard Fail-Safe >= 0.85]
-    GATE -->|Uncertain / Disagreement| AZ[Azure AI Vision Cascade<br/>weight: 0.55]
-    AZ --> AGG
-    AGG --> RES[Localized Verdict, Hazard Rules<br/>Interactive SVG Diagram & 26/26 Info]
+    API --> T1[Tier 1: DINOv3 ConvNeXt-Base@288 INT8<br/>98.74 MiB, p50 416 ms]
+    T1 --> T2[Tier 2: Pre-Exit Visual kNN<br/>8,920 Iraqi/Medical Prototypes < 2.5 ms]
+    T2 --> GATE{Tier 3: Stratified Conformal<br/>Safe Early Exit?}
+    GATE -->|Clear benign 2-6% ~462 ms| RES[Localized Verdict, Hazard Rules<br/>Interactive SVG Diagram & 26/26 Info]
+    GATE -->|Tier-4 ~94-98% of images| T4[Tier 4: Appellate Court<br/>SigLIP2 + MobileCLIP2 + DINOv3 ViT-Base INT8<br/>+ YOLOX-Nano ROI & Allowlist OCR + 7-Voice MetaStacker]
+    T4 -->|Confident local fusion p50 ~2.26 s| RES
+    T4 -->|Rare disagreement ~3.3-8.5%| AZ[Tier 5: Azure AI Vision F0]
+    AZ --> RES
 ```
 
 ## Key Capabilities
@@ -64,22 +64,24 @@ flowchart LR
 
 ## Measured Benchmarks & Engineering Trade-offs
 
-Evaluated on **30 held-out Kaggle test images** across 10 classes (3 per class, real uncached Oracle ARM64 CPU runs; full details in [`MODEL_CARD.md`](MODEL_CARD.md)):
+Evaluated across four dHash-disjoint held-out benchmarks plus live Oracle ARM64 production runs (`v8`; full details and `v5c` baselines in [`MODEL_CARD.md`](MODEL_CARD.md)):
 
-| Metric | Measured Result |
+| Metric | Measured Result (`v8`) |
 | --- | --- |
-| Strict Top-1 accuracy (30 photos) | `76.7%` (`23 / 30`) |
-| Broad material-group accuracy | `80.0%` (`24 / 30`) |
-| Broad accuracy on 9 non-`trash` classes | `88.9%` |
-| Cloud API quota saved via local cascade | `70.0%` (`9 / 30` Azure calls) |
-| Local Dual-Giant CPU latency | `~1.8 - 2.1 s` |
-| Automated test suite & CI gates | `166` `pytest` tests + `10 / 10` CI checks passing |
+| Live `eval30` Strict Top-1 / Broad | `86.7%` (`26 / 30`) / `96.7%` (`100%` non-`trash` broad) |
+| Live `eval30` latency (`p50 / p95`, `29/30` uncached) | `2,261 ms` `p50` / `4,821 ms` `p95` (`~462 ms` Early Exit on `2.0-6.3%` traffic) |
+| Held-out `eval200` Strict Top-1 / Broad / Hazard | `88.0%` / `95.5%` / `100%` (`0.0%` Safe-OK leak) |
+| Held-out `medical_ext` (343 photos) Top-1 / Medical / Hazard | `79.01%` / `100%` / `97.5%` (`0.0%` Safe-OK leak) |
+| Held-out `iraqi_val` (223 photos) Top-1 / Hazard | `79.37%` (`+11.66pp` vs Gen-1) / `91.18%` (`100%` Medical) |
+| Cloud API quota saved (`eval30` live Azure calls) | `96.7%` saved (`3.3%` Azure calls, `1 / 30`) |
+| Oracle ARM64 `load_probe` (`--n 15`, `96x96`) & RSS | `p50=2.179 s`, `p95=2.347 s`, `0/15` `503`s, `1.66 GiB` RSS |
+| Automated test suite & CI gates | `233 passed, 1 skipped` `pytest` + `ruff` + `10 / 10` CI checks passing |
 
 **Why these trade-offs?**
-1. **Dual-Giant ONNX over generative VLMs:** Quantized `SigLIP2-Large` + `MobileCLIP2-S3` answer in ~1.36s on a 2-OCPU ARM64 CPU; a benchmarked `Qwen2.5-VL-3B` local prototype timed out at 29-60s per image.
-2. **Local-first cascade (`AZURE_CASCADE_ONLY=true`):** Local encoders resolve ~70% of clear frames free of cloud cost while `Azure AI Vision` acts as a `0.55`-weighted referee strictly on ambiguous items.
-3. **2-of-3 consensus + extreme hazard guard (`aggregator.py`):** Prevents a single confused encoder from forcing "Not sure" when the other two sources agree (`maj_score >= 0.65`), while blocking minority hijacks and single-source extreme hazards (`>= 0.85`).
-4. **Budgeted vanilla frontend:** Avoiding frameworks keeps the initial eager load under `50 KB gzip` and enforces `< 12.3 KB gzip` per lazy feature module in CI.
+1. **5-Tier Local ONNX Cascade over generative VLMs:** Quantized `DINOv3 ConvNeXt-Base@288` (`415.9 ms`) + `DINOv3 ViT-Base@224` (`234.6 ms`) + `SigLIP2`/`MobileCLIP2` answer clear Early Exits (`2.0-6.3%` under strict `alpha_haz=0.008` + Pre-Exit kNN safety gates) in `~462 ms`, full Tier-4 frames in `~2.2 s p50`, and 6-model Wave-4 OCR outliers in up to `~4.8 s p95` (`1.66 GiB` total RSS); a benchmarked `Qwen2.5-VL-3B` local prototype timed out at 29-60s per image.
+2. **Local-first cascade (`AZURE_CASCADE_ONLY=true`, `MODAL_FALLBACK_ENABLED=false`):** Tier-1 through Tier-4 resolve `> 91-96%` of real frames completely offline with zero live photo egress to Modal.
+3. **Pure-NumPy 7-voice `MetaStacker` + `OOD_HAZARD_MIN=0.25`:** Context-gated log-probability fusion (`0.13 ms` CPU) + `preserve_vit_hazard()` guarantees that medical or hazardous detections never collapse into benign `"ok"` outputs.
+4. **Budgeted vanilla frontend:** Avoiding frameworks keeps the initial eager load under `52 KB gzip` (`148,943 B` raw / `51,660 B` gzip) and enforces strict lazy-chunk budgets in CI.
 
 ---
 
@@ -156,10 +158,12 @@ Maintained by **Ali Hayder** ([`@AliHaider704`](https://github.com/AliHaider704)
 
 | Component | Upstream / Asset | License |
 | --- | --- | --- |
-| Primary vision encoder | `onnx-community/siglip2-large-patch16-256-ONNX` (INT8) | Apache-2.0 |
-| Secondary vision encoder | `AX1Y2JP/MobileCLIP2-S3-ONNX` (FP32 ONNX) | Apple AMLR (non-commercial research) |
+| Primary vision encoder (`clip`) | `onnx-community/siglip2-large-patch16-256-ONNX` (INT8) | Apache-2.0 |
+| Secondary vision encoder (`local_onnx`) | `AX1Y2JP/MobileCLIP2-S3-ONNX` (FP32 ONNX) | Apple AMLR (non-commercial research) |
+| Distilled Tier-1 & Tier-4 specialists | `DINOv3 ConvNeXt-Base@288` & `ViT-Base@224` INT8 (distilled from `C-RADIOv4-SO400M` + `SigLIP2`) | Meta DINOv3 License & NVIDIA Open Model License |
+| Object cropper & local OCR (`wave4`) | `YOLOX-Nano` + `PP-OCRv4/v5` ONNX (`det`/`rec`) | Apache-2.0 |
 | Optional cascade fallback | Azure AI Vision F0 (`uaenorth`) | Service terms |
 | Fonts | IBM Plex Sans, IBM Plex Sans Arabic, Newsreader, Noto Naskh Arabic | SIL OFL 1.1 |
-| UI & category icons | Lucide & custom WasteAI SVG pictograms | ISC / MIT |
+| UI & category icons | IBM Carbon Icons `32x32` (v11.93.0) & custom WasteAI SVG pictograms | Apache-2.0 / MIT |
 
 Licensed under the [MIT License](LICENSE).
