@@ -61,14 +61,10 @@ async def _call(name: str, src, data: bytes, sublabels: dict[str, dict],
         if inspect.isawaitable(res):
             res = await asyncio.wait_for(res, TIMEOUT)
         if isinstance(res, tuple):
-            if len(res) == 3:
-                res, subs, emb = res
-                if embeddings is not None and emb is not None:
-                    embeddings[name] = emb
-            elif len(res) == 2:
-                res, subs = res
-            else:
-                subs = None
+            subs = res[1] if len(res) >= 2 else None
+            if len(res) == 3 and embeddings is not None and res[2] is not None:
+                embeddings[name] = res[2]
+            res = res[0]
             if subs:
                 sublabels[name] = subs
         pairs = _pairs(_get(res, "top", []))
@@ -142,11 +138,12 @@ def _hazard_warning(cats: dict) -> list[str]:
 class Orchestrator:
     def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
                  llm=None, clip=None, sup_head=None, knn_bank=None,
-                 student=None, conformal=None, wave4=None, meta_stacker=None) -> None:
+                 student=None, conformal=None, wave4=None, meta_stacker=None,
+                 vit_t4=None) -> None:
         self.local, self.azure, self.recicl, self.llm = local, azure, recicl, llm
         self.sup_head, self.knn_bank = sup_head, knn_bank
         self.student, self.conformal = student, conformal
-        self.wave4, self.meta_stacker = wave4, meta_stacker
+        self.wave4, self.meta_stacker, self.vit_t4 = wave4, meta_stacker, vit_t4
         self.sources = []
         if local is not None:
             self.sources.append(("local_onnx", local))
@@ -164,8 +161,8 @@ class Orchestrator:
         return getattr(self.local, "health", {}).get("status", "up")
 
     async def startup_selftests(self) -> dict:
-        """Run at startup: real local + student + clip + wave4 checks; logs status."""
-        for src in (self.student, self.local, self.clip):
+        """Run at startup: real local + student + vit_t4 + clip + wave4 checks; logs status."""
+        for src in (self.student, self.vit_t4, self.local, self.clip):
             if src is not None and hasattr(src, "selftest"):
                 await asyncio.to_thread(src.selftest)
         if self.wave4 is not None and hasattr(self.wave4, "selftests"):
@@ -181,13 +178,11 @@ class Orchestrator:
             else {"status": self.local_status(), "reason": "no_selftest"}
         )
         out = {"local_onnx": local, "azure": await self.azure.deep_check()}
-        if self.clip is not None and hasattr(self.clip, "selftest"):
-            out["clip"] = await asyncio.to_thread(self.clip.selftest)
-        if self.student is not None and hasattr(self.student, "selftest"):
-            out["student"] = await asyncio.to_thread(self.student.selftest)
+        for k, src in (("clip", self.clip), ("student", self.student), ("vit_t4", self.vit_t4)):
+            if src is not None and hasattr(src, "selftest"):
+                out[k] = await asyncio.to_thread(src.selftest)
         if self.wave4 is not None and hasattr(self.wave4, "selftests"):
-            w4 = await self.wave4.selftests()
-            if w4:
+            if (w4 := await self.wave4.selftests()):
                 out["wave4"] = w4
         return out
 
@@ -347,11 +342,17 @@ class Orchestrator:
             if ok and (scores := _score(pairs, name, local_obj))
         }
         zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
+        vit_probs = (
+            await gen2_router.run_vit_tier4(
+                getattr(self, "vit_t4", None), data, st, _onnx_lock, TIMEOUT
+            )
+            if (zs_clip and zs_local) else {}
+        )
         knn_match, sup_probs, t4_disagree = None, None, False
         meta_stacker = getattr(self, "meta_stacker", None)
         if zs_clip and zs_local:
             fused = gen2_router.fuse_tier4(
-                usable, embeddings, t1, student, sup_head, knn_bank, meta_stacker, st
+                usable, embeddings, t1, student, sup_head, knn_bank, meta_stacker, st, vit_probs
             )
             usable["clip"], usable["local_onnx"] = fused.clip_probs, fused.local_probs
             knn_match, sup_probs, t4_disagree = (
@@ -391,6 +392,7 @@ class Orchestrator:
                 refused = meta_stacker.fuse(
                     stu_probs, zs_clip, zs_local,
                     sup_probs=sup_probs, knn_match=knn_match, ocr_probs=ocr_out,
+                    vit_probs=vit_probs,
                 )
                 crop_veto = any(
                     max(usable["clip"].get(h, 0.0), usable["local_onnx"].get(h, 0.0)) >= 0.25
@@ -465,10 +467,10 @@ def _build_clip(prefix: str = "CLIP", name: str = "clip"):
         return None
 
 
-def _build_opt(mod_name: str, cls_name: str):
+def _build_opt(mod_name: str, cls_name: str, **kwargs):
     """Safely instantiate optional enhancement components via from_env()."""
     try:
-        return getattr(importlib.import_module(mod_name), cls_name).from_env()
+        return getattr(importlib.import_module(mod_name), cls_name).from_env(**kwargs)
     except Exception:
         return None
 
@@ -484,6 +486,7 @@ def build_orchestrator() -> Orchestrator:
         conformal=_build_opt("app.conformal", "ConformalGate"),
         wave4=_build_opt("app.wave4", "Wave4Refiner"),
         meta_stacker=_build_opt("app.meta_stacker", "MetaStacker"),
+        vit_t4=_build_opt("app.sources.vision_student", "VisionStudent", prefix="VIT_T4", name="vit_t4"),
     )
 
 

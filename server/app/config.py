@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     knn_alpha: float = Field(0.65, ge=0, le=1)
     student_enabled: bool = False
     student_tier4_alpha: float = Field(0.55, ge=0, le=1)
+    vit_t4_enabled: bool = False
     meta_stacker_enabled: bool = False
     conformal_v1: bool = False
     early_exit_enabled: bool = False

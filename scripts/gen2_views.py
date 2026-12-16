@@ -263,6 +263,43 @@ def build_student_model(
     return _Gen2StudentNet()
 
 
+def build_vit_student_model(
+    backbone_id: str = "vit_base_patch16_dinov3.lvd1689m",
+    n_classes: int = 26,
+    n_groups: int = 7,
+    pretrained: bool = True,
+    drop_path: float = 0.15,
+):
+    """Build DINOv3 ViT-Base Tier-4 specialist + auxiliary multi-task distillation heads."""
+    import timm
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    class _Gen2VitNet(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.bb = timm.create_model(
+                backbone_id, pretrained=pretrained, num_classes=0, drop_path_rate=drop_path,
+            )
+            feat = int(self.bb.num_features)
+            self.norm = nn.LayerNorm(feat)
+            self.cls_head = nn.Sequential(nn.Dropout(0.2), nn.Linear(feat, n_classes))
+            self.emb_head = nn.Linear(feat, 1024)
+            self.grp_head = nn.Linear(feat, n_groups)
+            self.haz_head = nn.Linear(feat, 1)
+            self.radio_head = nn.Sequential(nn.Linear(feat, 1536), nn.GELU(), nn.Linear(1536, 2304))
+
+        def forward(self, x):
+            t = self.norm(self.bb(x))
+            emb = F.normalize(self.emb_head(t).float(), dim=-1)
+            return (
+                self.cls_head(t), emb, self.grp_head(t),
+                self.haz_head(t).squeeze(-1), self.radio_head(t).float(),
+            )
+
+    return _Gen2VitNet()
+
+
 def enable_ste_weight_qat(model) -> list:
     """Attach per-channel INT8 STE weight fake-quantization hooks; return handles."""
     import torch
@@ -281,7 +318,13 @@ def enable_ste_weight_qat(model) -> list:
             del mod._fp32_w
 
     hs = []
-    for sub in (model.bb, model.fuse, model.cls_head, model.emb_head):
+    subs = (
+        model.bb, getattr(model, "fuse", None), getattr(model, "norm", None),
+        model.cls_head, model.emb_head,
+    )
+    for sub in subs:
+        if sub is None:
+            continue
         for m in sub.modules():
             if isinstance(m, nn.Conv2d | nn.Linear):
                 hs.extend((m.register_forward_pre_hook(_pre), m.register_forward_hook(_post)))

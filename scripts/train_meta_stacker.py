@@ -18,6 +18,7 @@ SERVER_DIR = REPO_ROOT / "server"
 REPORTS_DIR = WORKSPACE_ROOT / "waste_context" / "eval_reports"
 DEFAULT_EMB_CACHE = WORKSPACE_ROOT / "local_models" / "gen2_w2b_embeddings_cache.npz"
 DEFAULT_OCR_CACHE = WORKSPACE_ROOT / "local_models" / "gen2_w3_ocr_cache.npz"
+DEFAULT_VIT_CACHE = WORKSPACE_ROOT / "local_models" / "gen2_w4_vit_cache.npz"
 DEFAULT_OUT = SERVER_DIR / "data" / "meta_stacker.npz"
 
 sys.path.insert(0, str(SERVER_DIR))
@@ -26,7 +27,8 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import eval_harness as eh  # noqa: E402
 from app import aggregator, config, gen2_router  # noqa: E402
 from app.conformal import ConformalGate  # noqa: E402
-from app.meta_stacker import N_CTX, N_FEAT, MetaStacker, build_features  # noqa: E402
+from app.imaging import PreparedImage  # noqa: E402
+from app.meta_stacker import N_CTX, N_CTX_V1, N_FEAT, N_FEAT_V1, MetaStacker, build_features, preserve_vit_hazard  # noqa: E402
 from app.sources.knn_bank import KnnBank  # noqa: E402
 from app.sources.vision_head import VisionHead  # noqa: E402
 from app.sources.vision_student import VisionStudent  # noqa: E402
@@ -62,7 +64,8 @@ def _ece(probs: np.ndarray, y: np.ndarray, bins: int = 10) -> float:
 def _fit_weights(
     u: np.ndarray, f_tens: np.ndarray, y: np.ndarray, reg: float, steps: int = 350, lr: float = 0.04
 ) -> np.ndarray:
-    w = np.zeros((N_CTX, N_FEAT), dtype=np.float64)
+    n_ctx, n_feat = u.shape[1], f_tens.shape[1]
+    w = np.zeros((n_ctx, n_feat), dtype=np.float64)
     w[0, 0] = 1.0
     m = np.zeros_like(w)
     v = np.zeros_like(w)
@@ -107,6 +110,7 @@ def _fit_temperature(logits: np.ndarray, y: np.ndarray) -> float:
 def _prepare_split_tensors(
     prefix: str, cache, ocr_mat: np.ndarray | None,
     cats: list[str], cat_idx: dict[str, int], sup: VisionHead, knn: KnnBank,
+    vit_mat: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     stu_p = cache[f"{prefix}_stu_p"]
     stu_e = cache[f"{prefix}_stu_e"]
@@ -115,8 +119,10 @@ def _prepare_split_tensors(
     lbls = [str(x) for x in cache[f"{prefix}_lbls"]]
     y = np.array([cat_idx[lb] for lb in lbls], dtype=np.int64)
     n = len(lbls)
-    u_arr = np.zeros((n, N_CTX), dtype=np.float64)
-    f_arr = np.zeros((n, N_FEAT, len(cats)), dtype=np.float64)
+    use_vit = vit_mat is not None
+    n_ctx, n_feat = (N_CTX, N_FEAT) if use_vit else (N_CTX_V1, N_FEAT_V1)
+    u_arr = np.zeros((n, n_ctx), dtype=np.float64)
+    f_arr = np.zeros((n, n_feat, len(cats)), dtype=np.float64)
     for i in range(n):
         sp = _row_dict(stu_p[i], cats)
         zc = _row_dict(z1[i], cats)
@@ -129,15 +135,21 @@ def _prepare_split_tensors(
             if sb is not None:
                 sup_p = sb[0]
         ocr_d = _row_dict(ocr_mat[i], cats) if ocr_mat is not None else None
-        u_i, f_i, _, _ = build_features(tuple(cats), cat_idx, sp, zc, zl, sup_p, km, ocr_d)
+        vit_d = _row_dict(vit_mat[i], cats) if use_vit else None
+        u_i, f_i, _, _ = build_features(
+            tuple(cats), cat_idx, sp, zc, zl, sup_p, km, ocr_d, vit_probs=vit_d, n_ctx=n_ctx,
+        )
         u_arr[i], f_arr[i] = u_i, f_i
     return u_arr, f_arr, y
 
 
-def _fit_stacker_model(cache, ocr_cache, cats: list[str], sup: VisionHead, knn: KnnBank) -> dict:
+def _fit_stacker_model(
+    cache, ocr_cache, cats: list[str], sup: VisionHead, knn: KnnBank,
+    vs_vit: np.ndarray | None = None,
+) -> dict:
     cat_idx = {c: i for i, c in enumerate(cats)}
     vs_ocr = ocr_cache["vs_ocr"] if (ocr_cache is not None and "vs_ocr" in ocr_cache) else None
-    u, f_tens, y = _prepare_split_tensors("vs", cache, vs_ocr, cats, cat_idx, sup, knn)
+    u, f_tens, y = _prepare_split_tensors("vs", cache, vs_ocr, cats, cat_idx, sup, knn, vs_vit)
     rng = np.random.default_rng(42)
     perm = rng.permutation(len(y))
     best_reg, best_nll, best_oof = 0.02, 1e9, np.zeros((len(y), len(cats)), dtype=np.float64)
@@ -185,9 +197,49 @@ def _row_record(item: dict, dec: aggregator.Decision, elapsed_ms: int) -> dict:
     }
 
 
+def _load_or_build_vit_cache(
+    vit_model: Path, size: int, temp: float, cats: list[str], cache_p: Path,
+) -> dict[str, np.ndarray]:
+    sha16 = hashlib.sha256(vit_model.read_bytes()).hexdigest()[:16]
+    cache_key = f"{sha16}:{size}:{temp:.4f}"
+    if cache_p.is_file():
+        with np.load(cache_p, allow_pickle=False) as z:
+            if str(z.get("cache_key", z.get("model_sha", ""))) in (cache_key, sha16):
+                return {k: z[k] for k in z.files if k not in ("model_sha", "cache_key")}
+    from PIL import Image, ImageOps
+
+    vit = VisionStudent(vit_model, cats, size=size, temperature=temp, threads=4, name="vit_t4")
+    vit.load()
+    splits = [
+        ("vs", REPORTS_DIR / "gen2_val_stacker.json"),
+        ("eval_manifest_30", REPORTS_DIR / "eval_manifest_30.json"),
+        ("eval_manifest_200", REPORTS_DIR / "eval_manifest_200.json"),
+        ("eval_manifest_iraqi_val", REPORTS_DIR / "eval_manifest_iraqi_val.json"),
+        ("eval_manifest_medical_ext", REPORTS_DIR / "eval_manifest_medical_ext.json"),
+    ]
+    out: dict[str, np.ndarray] = {}
+    for key, mp in splits:
+        items = json.loads(mp.read_text("utf-8"))["items"]
+        p1 = np.zeros((len(items), len(cats)), dtype=np.float32)
+        p2 = np.zeros((len(items), len(cats)), dtype=np.float32)
+        for i, it in enumerate(items):
+            with Image.open(it["path"]) as im:
+                rgb = ImageOps.exif_transpose(im).convert("RGB")
+                _, _, d1 = vit._infer_full(PreparedImage(rgb, "vit"))
+                _, _, df = vit._infer_full(PreparedImage(rgb.transpose(Image.Transpose.FLIP_LEFT_RIGHT), "vit"))
+            for j, c in enumerate(cats):
+                v1, vf = d1.get(c, 0.0), df.get(c, 0.0)
+                p1[i, j], p2[i, j] = v1, 0.5 * (v1 + vf)
+        out[f"{key}_p1"], out[f"{key}_p2"] = p1, p2
+    cache_p.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(cache_p, model_sha=np.array(sha16), cache_key=np.array(cache_key), **out)
+    return out
+
+
 def _eval_manifest(
     mname: str, cache, ocr_cache, cats: list[str], sup: VisionHead, knn: KnnBank,
-    stacker: MetaStacker, gate: ConformalGate,
+    stacker: MetaStacker, gate: ConformalGate, vit_mat: np.ndarray | None = None,
+    vit_ms: int = 0,
 ) -> dict:
     items = json.loads((REPORTS_DIR / mname).read_text("utf-8"))["items"]
     pfx = mname.replace(".json", "")
@@ -256,18 +308,22 @@ def _eval_manifest(
             sb7 = sup.blend(e1[i], e2[i], zc, zl, 1.0)
             if sb7 is not None:
                 sup_p = sb7[0]
-        fused = stacker.fuse(sp, zc, zl, sup_probs=sup_p, knn_match=ak, ocr_probs=None)
+        vit_d = _row_dict(vit_mat[i], cats) if vit_mat is not None else None
+        fused = stacker.fuse(sp, zc, zl, sup_probs=sup_p, knn_match=ak, ocr_probs=None, vit_probs=vit_d)
         if fused is not None:
             d7 = aggregator.decide({"clip": fused, "local_onnx": fused})
         else:
-            d7 = aggregator.decide({"clip": uc6, "local_onnx": ul6})
-        tops = {max(d.items(), key=lambda kv: (kv[1], kv[0]))[0] for d in (sp, zc, zl) if d}
+            v_uc, v_ul, vit_guard = preserve_vit_hazard(uc6, ul6, sp, zc, zl, vit_d)
+            d7 = aggregator.decide({"clip": v_uc, "local_onnx": v_ul} if vit_guard else {"clip": uc6, "local_onnx": ul6})
+        tops = {max(d.items(), key=lambda kv: (kv[1], kv[0]))[0] for d in (sp, zc, zl, vit_d or {}) if d}
         need_w4 = d7.status != "ok" or d7.agreement != "full" or (len(tops) > 1 and d7.confidence < 0.72)
         if need_w4 and ocr_d:
-            fused2 = stacker.fuse(sp, zc, zl, sup_probs=sup_p, knn_match=ak, ocr_probs=ocr_d)
+            fused2 = stacker.fuse(
+                sp, zc, zl, sup_probs=sup_p, knn_match=ak, ocr_probs=ocr_d, vit_probs=vit_d,
+            )
             if fused2 is not None:
                 d7 = aggregator.decide({"clip": fused2, "local_onnx": fused2})
-        rows_v7.append(_row_record(item, d7, 2000 if need_w4 else 1820))
+        rows_v7.append(_row_record(item, d7, (2000 if need_w4 else 1820) + vit_ms))
 
     s6, s7 = eh.summarize_metrics(rows_v6b), eh.summarize_metrics(rows_v7)
     for sm in (s6, s7):
@@ -289,6 +345,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--emb-cache", type=Path, default=DEFAULT_EMB_CACHE)
     ap.add_argument("--ocr-cache", type=Path, default=DEFAULT_OCR_CACHE)
+    ap.add_argument("--vit-model", type=Path, default=None)
+    ap.add_argument("--vit-size", type=int, default=224)
+    ap.add_argument("--vit-temp", type=float, default=1.0)
+    ap.add_argument("--vit-tta", action="store_true")
+    ap.add_argument("--vit-cache", type=Path, default=DEFAULT_VIT_CACHE)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--calib", type=Path, default=SERVER_DIR / "data" / "conformal_calib.json")
     ap.add_argument("--ablation-out", type=Path, default=REPORTS_DIR / "eval_gen2_w3_ablation.json")
@@ -301,6 +362,12 @@ def main() -> int:
     emb = np.load(args.emb_cache, allow_pickle=False)
     ocr = np.load(args.ocr_cache, allow_pickle=False) if args.ocr_cache.is_file() else None
     cats = [str(c) for c in emb["cat_ids"]]
+    vit_c = (
+        _load_or_build_vit_cache(args.vit_model, args.vit_size, args.vit_temp, cats, args.vit_cache)
+        if args.vit_model is not None else None
+    )
+    vkey = "p2" if args.vit_tta else "p1"
+    vs_vit = vit_c[f"vs_{vkey}"] if vit_c is not None else None
     sup = VisionHead(SERVER_DIR / "data" / "sup_head.npz")
     sup.load()
     knn = KnnBank(SERVER_DIR / "data" / "local_bank.npz")
@@ -308,7 +375,7 @@ def main() -> int:
     gate = ConformalGate(args.calib)
     gate.load()
 
-    fitted = _fit_stacker_model(emb, ocr, cats, sup, knn)
+    fitted = _fit_stacker_model(emb, ocr, cats, sup, knn, vs_vit=vs_vit)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
         args.out,
@@ -342,14 +409,16 @@ def main() -> int:
     }
     tot_hits = tot_fp = tot_n = 0
     for mname in manifests:
-        res = _eval_manifest(mname, emb, ocr, cats, sup, knn, stacker, gate)
+        vm = vit_c[f"{mname.replace('.json', '')}_{vkey}"] if vit_c is not None else None
+        vms = (390 if args.vit_tta else 195) if vit_c is not None else 0
+        res = _eval_manifest(mname, emb, ocr, cats, sup, knn, stacker, gate, vit_mat=vm, vit_ms=vms)
         rep["datasets"][mname] = res
         s6, s7 = res["gen2_v6b_static"], res["gen2_v7_stacker_ocr"]
         tot_hits += s7["ocr_hits"]
         tot_fp += s7["ocr_xgrp_fp"]
         tot_n += s7["count"]
         print(
-            f"{mname}: v6b={s6['strict_top1']:.4f} -> v7={s7['strict_top1']:.4f} "
+            f"{mname}: v6b={s6['strict_top1']:.4f} -> {'v8' if vit_c else 'v7'}={s7['strict_top1']:.4f} "
             f"broad={s7['broad_group_acc']:.4f} haz={s7['hazard_recall']:.4f} "
             f"safe_ok={s7['hazard_as_safe_ok_rate']:.4f} ece={s7['ece_10bin']:.4f} "
             f"exit={s7['early_exit_rate']:.1%} leak={s7['early_exit_hazard_leaks']} "

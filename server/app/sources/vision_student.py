@@ -65,27 +65,34 @@ class VisionStudent:
             self._bind()
 
     @classmethod
-    def from_env(cls) -> VisionStudent | None:
-        if not get_settings().student_enabled:
+    def from_env(cls, prefix: str = "STUDENT", name: str = "local_onnx") -> VisionStudent | None:
+        st = get_settings()
+        enabled = st.student_enabled if prefix == "STUDENT" else st.vit_t4_enabled
+        if not enabled:
             return None
         txt_path = os.getenv("CLIP_TEXT_PATH") or DEFAULT_TEXT_PATH
         ids, _ = load_text_vectors(txt_path)
-        sub_path = os.getenv("STUDENT_SUBLABELS_PATH") or (DATA_DIR / "sublabels_clip.npz")
+        sub_path = (
+            os.getenv(f"{prefix}_SUBLABELS_PATH")
+            or os.getenv("STUDENT_SUBLABELS_PATH")
+            or (DATA_DIR / "sublabels_clip.npz")
+        )
         sub_items, sub_mat = load_sublabels(sub_path)
         student = cls(
-            os.getenv("STUDENT_MODEL_PATH"),
+            os.getenv(f"{prefix}_MODEL_PATH"),
             ids,
-            size=int(os.getenv("STUDENT_SIZE", "224")),
-            temperature=float(os.getenv("STUDENT_TEMP", "2.35")),
-            threads=int(os.getenv("STUDENT_THREADS", "2")),
+            size=int(os.getenv(f"{prefix}_SIZE", "224")),
+            temperature=float(os.getenv(f"{prefix}_TEMP", "2.35" if prefix == "STUDENT" else "1.0")),
+            threads=int(os.getenv(f"{prefix}_THREADS", "2")),
+            name=name,
             sub_items=sub_items,
             sub_mat=sub_mat,
-            expected_sha256=os.getenv("STUDENT_MODEL_SHA256", ""),
+            expected_sha256=os.getenv(f"{prefix}_MODEL_SHA256", ""),
         )
         try:
             student.load()
         except Exception as exc:
-            LOG.warning("STUDENT_ENABLED=true but failed to load %s: %s", student.model_path, exc)
+            LOG.warning("%s_ENABLED=true but failed to load %s: %s", prefix, student.model_path, exc)
             student.mark_down(f"load_error:{type(exc).__name__}")
         return student
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from app import aggregator
 from app.aggregator import HAZARD_IDS
+from app.meta_stacker import preserve_vit_hazard
 from app.sources.vision_head import OOD_HAZARD_MIN
 
 
@@ -118,8 +119,9 @@ def fuse_tier4(
     knn_bank,
     meta_stacker,
     st,
+    vit_probs: dict[str, float] | None = None,
 ) -> Tier4Fusion:
-    """Fuse Tier-1 + Tier-4 voices via calibrated MetaStacker (v7) or static fallback (v6b)."""
+    """Fuse Tier-1 + Tier-4 (+ ViT) voices via MetaStacker or static fallback."""
     zs_clip, zs_local = usable["clip"], usable["local_onnx"]
     e_c, e_l = embeddings.get("clip"), embeddings.get("local_onnx")
     knn_match = (
@@ -139,9 +141,10 @@ def fuse_tier4(
 
     tops = {
         max(d.items(), key=lambda kv: (kv[1], kv[0]))[0]
-        for d in (t1.stu_probs, zs_clip, zs_local) if d
+        for d in (t1.stu_probs, zs_clip, zs_local, vit_probs or {}) if d
     }
-    disagree = len(tops) > 1
+    vit_haz = max((float((vit_probs or {}).get(h, 0.0)) for h in HAZARD_IDS), default=0.0)
+    disagree = len(tops) > 1 or vit_haz >= 0.12
 
     if (
         meta_stacker is not None
@@ -150,10 +153,14 @@ def fuse_tier4(
     ):
         fused = meta_stacker.fuse(
             t1.stu_probs, zs_clip, zs_local,
-            sup_probs=sup_probs, knn_match=active_knn,
+            sup_probs=sup_probs, knn_match=active_knn, vit_probs=vit_probs,
         )
         if fused:
             return Tier4Fusion(fused, fused, active_knn, sup_probs, disagree, True)
+
+    v_uc, v_ul, vit_guard = preserve_vit_hazard(uc, ul, t1.stu_probs, zs_clip, zs_local, vit_probs)
+    if vit_guard:
+        return Tier4Fusion(v_uc, v_ul, knn_match, sup_probs, True, False)
 
     if sup_head is not None and getattr(sup_head, "ready", False) and not sup_veto:
         uc, ul = sup_head.blend(e_c, e_l, uc, ul, st.sup_head_alpha) or (uc, ul)
@@ -165,4 +172,27 @@ def fuse_tier4(
             has_knn=knn_match is not None,
         ) or (uc, ul)
     return Tier4Fusion(uc, ul, knn_match, sup_probs, disagree, False)
+
+
+async def run_vit_tier4(
+    vit_t4,
+    data,
+    st,
+    onnx_lock_fn,
+    timeout: float,
+) -> dict[str, float]:
+    """Run optional Tier-4 DINOv3 ViT-Base specialist strictly on non-early-exit requests."""
+    if vit_t4 is None or not getattr(vit_t4, "ready", False):
+        return {}
+    try:
+        if st.onnx_sequential:
+            async with onnx_lock_fn():
+                out = await asyncio.wait_for(vit_t4.classify_full(data), timeout)
+        else:
+            out = await asyncio.wait_for(vit_t4.classify_full(data), timeout)
+        res, _, probs = out
+        return probs if (getattr(res, "ok", False) and probs) else {}
+    except Exception:
+        return {}
+
 

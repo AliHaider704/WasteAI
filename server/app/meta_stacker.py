@@ -17,8 +17,10 @@ from app.sources.vision_head import OOD_HAZARD_MIN
 LOG = logging.getLogger("wasteai.meta_stacker")
 DEFAULT_STACKER_PATH = DATA_DIR / "meta_stacker.npz"
 EPS = 1e-5
-N_CTX = 15
-N_FEAT = 12
+N_CTX_V1 = 15
+N_FEAT_V1 = 12
+N_CTX = 18
+N_FEAT = 14
 
 
 def _dict_to_vec(
@@ -67,8 +69,10 @@ def build_features(
     sup_probs: dict[str, float] | None = None,
     knn_match: tuple | None = None,
     ocr_probs: dict[str, float] | None = None,
+    vit_probs: dict[str, float] | None = None,
+    n_ctx: int = N_CTX_V1,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, float], dict[str, float]]:
-    """Build class-equivariant context vector u (15,) and per-class feature tensor F (12, C)."""
+    """Build class-equivariant context vector u (15/18,) and feature tensor F (12/14, C)."""
     n_cls = len(categories)
     log_c = math.log(max(2, n_cls))
     knn_p = (
@@ -87,10 +91,17 @@ def build_features(
     pk, ok_k = _dict_to_vec(knn_p, cat_idx, n_cls)
     po, ok_o = _dict_to_vec(ocr_d, cat_idx, n_cls)
 
-    p_rows = np.vstack([ps, pc, pl, psup, pk, po])
-    oks = (ok_s, ok_c, ok_l, ok_sup, ok_k, ok_o)
+    rows = [ps, pc, pl, psup, pk, po]
+    ok_list = [ok_s, ok_c, ok_l, ok_sup, ok_k, ok_o]
+    has_vit = n_ctx == N_CTX
+    if has_vit:
+        pv, ok_v = _dict_to_vec(vit_probs, cat_idx, n_cls)
+        rows.append(pv)
+        ok_list.append(ok_v)
+
+    p_rows = np.vstack(rows)
     l_rows = np.zeros_like(p_rows)
-    for i, ok in enumerate(oks):
+    for i, ok in enumerate(ok_list):
         if ok:
             l_rows[i] = np.log(np.clip(p_rows[i], EPS, 1.0))
     f_mat = np.vstack([l_rows, p_rows])
@@ -101,12 +112,16 @@ def build_features(
     agr_sc = float(ok_s and ok_c and int(np.argmax(ps)) == int(np.argmax(pc)))
     agr_sl = float(ok_s and ok_l and int(np.argmax(ps)) == int(np.argmax(pl)))
     agr_cl = float(ok_c and ok_l and int(np.argmax(pc)) == int(np.argmax(pl)))
-    u = np.array([
+    ctx = [
         1.0, hs, ms, hc, mc, hl, ml,
         float(ok_k), knn_sim if ok_k else 0.0, knn_mrg if ok_k else 0.0,
         float(ok_sup), float(ok_o), agr_sc, agr_sl, agr_cl,
-    ], dtype=np.float64)
-    return u, f_mat, knn_p, ocr_d
+    ]
+    if has_vit:
+        hv, mv = _ent_and_margin(rows[6], ok_list[6], log_c)
+        agr_sv = float(ok_s and ok_list[6] and int(np.argmax(ps)) == int(np.argmax(rows[6])))
+        ctx.extend((hv, mv, agr_sv))
+    return np.array(ctx, dtype=np.float64), f_mat, knn_p, ocr_d
 
 
 def apply_hazard_veto(
@@ -117,16 +132,22 @@ def apply_hazard_veto(
     zs_local: dict[str, float],
     knn_p: dict[str, float],
     ocr_p: dict[str, float],
+    vit_probs: dict[str, float] | None = None,
 ) -> np.ndarray:
     """Enforce non-overridable OOD_HAZARD_MIN=0.25 & benign-student Tier-4 0.12 hazard floor."""
     out = np.asarray(probs, dtype=np.float64).copy()
+    vit_d = vit_probs or {}
     top_stu = max(stu_probs.items(), key=lambda kv: (kv[1], kv[0]))[0] if stu_probs else ""
     benign_stu = top_stu not in HAZARD_IDS
     bumped = np.zeros(len(categories), dtype=bool)
     for i, cat in enumerate(categories):
         if cat not in HAZARD_IDS:
             continue
-        t4_peak = max(float(zs_clip.get(cat, 0.0)), float(zs_local.get(cat, 0.0)))
+        t4_peak = max(
+            float(zs_clip.get(cat, 0.0)),
+            float(zs_local.get(cat, 0.0)),
+            float(vit_d.get(cat, 0.0)),
+        )
         raw_peak = max(
             float(stu_probs.get(cat, 0.0)),
             t4_peak,
@@ -153,6 +174,33 @@ def apply_hazard_veto(
     return out
 
 
+def preserve_vit_hazard(
+    uc: dict[str, float],
+    ul: dict[str, float],
+    stu_probs: dict[str, float],
+    zs_clip: dict[str, float],
+    zs_local: dict[str, float],
+    vit_probs: dict[str, float] | None,
+) -> tuple[dict[str, float], dict[str, float], bool]:
+    """Preserve ViT Tier-4 hazard peaks on fallback when MetaStacker abstains or is off."""
+    vit_d = vit_probs or {}
+    vit_haz = max((float(vit_d.get(h, 0.0)) for h in HAZARD_IDS), default=0.0)
+    top_stu = max(stu_probs.items(), key=lambda kv: (kv[1], kv[0]))[0] if stu_probs else ""
+    if not vit_d or not (vit_haz >= OOD_HAZARD_MIN or (top_stu not in HAZARD_IDS and vit_haz >= 0.12)):
+        return uc, ul, False
+    cats = tuple(sorted(set(uc) | set(ul) | set(vit_d) | HAZARD_IDS))
+    out: list[dict[str, float]] = []
+    for cur in (uc, ul):
+        mix = np.array(
+            [0.5 * float(cur.get(c, 0.0)) + 0.5 * float(vit_d.get(c, 0.0)) for c in cats],
+            dtype=np.float64,
+        )
+        mix /= float(mix.sum()) or 1.0
+        safe = apply_hazard_veto(mix, cats, stu_probs, zs_clip, zs_local, {}, {}, vit_d)
+        out.append({c: float(safe[i]) for i, c in enumerate(cats) if safe[i] > 1e-4})
+    return out[0], out[1], True
+
+
 class MetaStacker:
     """Calibrated context-gated Tier-4 Meta-Stacker (zero torch, < 0.2 ms CPU)."""
 
@@ -167,7 +215,8 @@ class MetaStacker:
         self._ready = False
         self._categories: tuple[str, ...] = ()
         self._cat_idx: dict[str, int] = {}
-        self._W = np.zeros((N_CTX, N_FEAT), dtype=np.float64)
+        self._W = np.zeros((N_CTX_V1, N_FEAT_V1), dtype=np.float64)
+        self._n_ctx = N_CTX_V1
         self._temp = 1.0
         if data is not None:
             self._bind(data)
@@ -180,13 +229,14 @@ class MetaStacker:
             temp = float(data.get("temperature", 1.0))
         except Exception:
             return
-        if not cats or w.shape != (N_CTX, N_FEAT):
+        if not cats or w.shape not in ((N_CTX_V1, N_FEAT_V1), (N_CTX, N_FEAT)):
             return
         if not np.isfinite(w).all() or not math.isfinite(temp) or temp <= 0.0:
             return
         self._categories = cats
         self._cat_idx = {c: i for i, c in enumerate(cats)}
         self._W = np.ascontiguousarray(w, dtype=np.float64)
+        self._n_ctx = int(w.shape[0])
         self._temp = temp
         self._ready = True
 
@@ -224,15 +274,24 @@ class MetaStacker:
         sup_probs: dict[str, float] | None = None,
         knn_match: tuple | None = None,
         ocr_probs: dict[str, float] | None = None,
+        vit_probs: dict[str, float] | None = None,
     ) -> dict[str, float] | None:
-        """Fuse Tier-1 + Tier-4 + kNN + OCR distributions into calibrated class probabilities."""
+        """Fuse Tier-1 + Tier-4 (+ ViT) + kNN + OCR distributions into calibrated probabilities."""
         if not self._ready or not (stu_probs or zs_clip or zs_local):
             return None
+        vit_d = vit_probs or {}
         top_stu = max(stu_probs.items(), key=lambda kv: (kv[1], kv[0]))[0] if stu_probs else ""
         ocr_haz = any(float((ocr_probs or {}).get(h, 0.0)) >= 0.50 for h in HAZARD_IDS)
         if top_stu not in HAZARD_IDS and not ocr_haz:
             t4_peak = max(
-                (max(float(zs_clip.get(h, 0.0)), float(zs_local.get(h, 0.0))) for h in HAZARD_IDS),
+                (
+                    max(
+                        float(zs_clip.get(h, 0.0)),
+                        float(zs_local.get(h, 0.0)),
+                        float(vit_d.get(h, 0.0)),
+                    )
+                    for h in HAZARD_IDS
+                ),
                 default=0.0,
             )
             if t4_peak >= 0.12:
@@ -240,12 +299,13 @@ class MetaStacker:
         u, f_mat, knn_p, ocr_d = build_features(
             self._categories, self._cat_idx,
             stu_probs, zs_clip, zs_local, sup_probs, knn_match, ocr_probs,
+            vit_probs=vit_d, n_ctx=self._n_ctx,
         )
         gates = u @ self._W
         logits = (gates @ f_mat) / self._temp
         probs = _softmax(logits)
         safe = apply_hazard_veto(
-            probs, self._categories, stu_probs, zs_clip, zs_local, knn_p, ocr_d
+            probs, self._categories, stu_probs, zs_clip, zs_local, knn_p, ocr_d, vit_d
         )
         return {
             c: float(safe[i])
