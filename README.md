@@ -48,7 +48,7 @@ flowchart LR
     GATE -->|Clear benign 2-6% ~462 ms| RES[Localized Verdict, Hazard Rules<br/>Interactive SVG Diagram & 26/26 Info]
     GATE -->|Tier-4 ~94-98% of images| T4[Tier 4: Appellate Court<br/>SigLIP2 + MobileCLIP2 + DINOv3 ViT-Base INT8<br/>+ YOLOX-Nano ROI & Allowlist OCR + 7-Voice MetaStacker]
     T4 -->|Confident local fusion p50 ~2.26 s| RES
-    T4 -->|Rare disagreement ~3.3-8.5%| AZ[Tier 5: Azure AI Vision F0]
+    T4 -->|Rare disagreement ~3.3-9.0% / 19.1% OOD| AZ[Tier 5: Azure AI Vision F0]
     AZ --> RES
 ```
 
@@ -64,24 +64,22 @@ flowchart LR
 
 ## Measured Benchmarks & Engineering Trade-offs
 
-Evaluated across four dHash-disjoint held-out benchmarks plus live Oracle ARM64 production runs (`v8`; full details and `v5c` baselines in [`MODEL_CARD.md`](MODEL_CARD.md)):
+Evaluated across five dHash-disjoint held-out benchmarks (`eval_b1_comparison.json`) plus live Oracle ARM64 HTTPS runs (`eval_gen2_live30.json`, `eval_phaseA_live30_ar.json`, `eval_gen2_final.json`), comparing Gen-2 (`v8`, `ea0f999`) directly against the immediate prior release Gen-1 (`v5c`, `f70ac42`):
 
-| Metric | Measured Result (`v8`) |
-| --- | --- |
-| Live `eval30` Strict Top-1 / Broad | `86.7%` (`26 / 30`) / `96.7%` (`100%` non-`trash` broad) |
-| Live `eval30` latency (`p50 / p95`, `29/30` uncached) | `2,261 ms` `p50` / `4,821 ms` `p95` (`~462 ms` Early Exit on `2.0-6.3%` traffic) |
-| Held-out `eval200` Strict Top-1 / Broad / Hazard | `88.0%` / `95.5%` / `100%` (`0.0%` Safe-OK leak) |
-| Held-out `medical_ext` (343 photos) Top-1 / Medical / Hazard | `79.01%` / `100%` / `97.5%` (`0.0%` Safe-OK leak) |
-| Held-out `iraqi_val` (223 photos) Top-1 / Hazard | `79.37%` (`+11.66pp` vs Gen-1) / `91.18%` (`100%` Medical) |
-| Cloud API quota saved (`eval30` live Azure calls) | `96.7%` saved (`3.3%` Azure calls, `1 / 30`) |
-| Oracle ARM64 `load_probe` (`--n 15`, `96x96`) & RSS | `p50=2.179 s`, `p95=2.347 s`, `0/15` `503`s, `1.66 GiB` RSS |
-| Automated test suite & CI gates | `233 passed, 1 skipped` `pytest` + `ruff` + `10 / 10` CI checks passing |
+| Benchmark | `v5c` Top-1 / Hazard / Exit | `v8` Top-1 / Hazard / Exit | Source JSON |
+| --- | --- | --- | --- |
+| Live `eval30` (30 photos) | `86.7%` / `100%` (`267 ms` `p50`) | `86.7%` / `100%` / `3.3%` (`2,222–2,261 ms` `p50`, `2,952–4,821 ms` `p95`, `3.3%` Azure) | `eval_phaseA_live30_ar.json`, `eval_gen2_live30.json`, `eval_wave4_30.json` |
+| Offline `eval200` (200 photos) | `88.0%` / `100%` / `54.0%` | `87.5%` (`94.5%` Broad) / `100%` / `3.5%` (`0` exit leaks, `5.0%` Azure) | `eval_b1_comparison.json` |
+| Offline `medical_ext` (343 photos) | `75.51%` / `96.67%` / `34.11%` | `78.13%` (`86.30%` Broad) / `97.50%` / `2.04%` (`0` exit leaks, `0.0%` Safe-OK) | `eval_b1_comparison.json` |
+| Offline `iraqi_val` (223 photos) | `68.16%` / `88.24%` / `40.36%` | `79.37%` (`+11.21pp`) / `91.18%` / `6.28%` (`0` exit leaks, `2.94%` Safe-OK) | `eval_b1_comparison.json` |
+| Unseen `holdout_v1` (346 photos) | `36.42%` / `57.85%` / `30.64%` (`7` leaks, `18.18%` Safe-OK) | `50.29%` (`+13.87pp`) / `80.17%` (`+22.32pp`) / `2.60%` (`2` leaks, `13.22%` Safe-OK) | `eval_b1_comparison.json` |
+| Oracle `load_probe` (`--n 15`) & RSS | `0/15` `503`s | `p50=2.179 s`, `p95=2.347 s`, `0/15` `503`s, `1.66 GiB` RSS | `eval_gen2_final.json` |
 
 **Why these trade-offs?**
-1. **5-Tier Local ONNX Cascade over generative VLMs:** Quantized `DINOv3 ConvNeXt-Base@288` (`415.9 ms`) + `DINOv3 ViT-Base@224` (`234.6 ms`) + `SigLIP2`/`MobileCLIP2` answer clear Early Exits (`2.0-6.3%` under strict `alpha_haz=0.008` + Pre-Exit kNN safety gates) in `~462 ms`, full Tier-4 frames in `~2.2 s p50`, and 6-model Wave-4 OCR outliers in up to `~4.8 s p95` (`1.66 GiB` total RSS); a benchmarked `Qwen2.5-VL-3B` local prototype timed out at 29-60s per image.
-2. **Local-first cascade (`AZURE_CASCADE_ONLY=true`, `MODAL_FALLBACK_ENABLED=false`):** Tier-1 through Tier-4 resolve `> 91-96%` of real frames completely offline with zero live photo egress to Modal.
-3. **Pure-NumPy 7-voice `MetaStacker` + `OOD_HAZARD_MIN=0.25`:** Context-gated log-probability fusion (`0.13 ms` CPU) + `preserve_vit_hazard()` guarantees that medical or hazardous detections never collapse into benign `"ok"` outputs.
-4. **Budgeted vanilla frontend:** Avoiding frameworks keeps the initial eager load under `52 KB gzip` (`148,943 B` raw / `51,660 B` gzip) and enforces strict lazy-chunk budgets in CI.
+1. **Safety-first Conformal Early Exit (`2.0–6.3%` exit rate):** Under strict `alpha_haz=0.008` + Pre-Exit Iraqi kNN gating, `v8` resolves clear benign items in `~441–462 ms` (`eval_phaseA_live30_ar.json`), while routing `~94–98%` of traffic through Tier-4 (`~2.22–2.26 s` live `p50` vs `267 ms` on `v5c`) to preserve `0` Early-Exit leaks across the 4 original benches (`796` images) and cut unseen `holdout_v1` exit leaks (`7 -> 2`) and hazard-as-safe-ok errors (`18.18% -> 13.22%`).
+2. **Local-first cascade (`AZURE_CASCADE_ONLY=true`, `MODAL_FALLBACK_ENABLED=false`):** Tier-1 (`415.9 ms` `p50`, `arm64_gen2_student_p4_bench.json`) through Tier-4 (`234.6 ms` `p50` ViT, `arm64_gen2_vit_p6_bench.json`) resolve `80.9–96.7%` of evaluated images locally (`91.0–96.7%` across legacy benches + live `eval30`; `80.9%` on unseen `holdout_v1`, `eval_b1_comparison.json`) without Modal photo egress.
+3. **Pure-NumPy 7-voice `MetaStacker` + `OOD_HAZARD_MIN=0.25`:** Context-gated log-probability fusion (`0.13 ms` CPU, `D-081`) + `preserve_vit_hazard()` guarantees that medical or hazardous detections never collapse into benign `"ok"` outputs.
+4. **Budgeted vanilla frontend:** Avoiding frameworks keeps the initial eager load under `52 KB gzip` (`148,943 B` raw / `51,660 B` gzip, `scripts/check_budget.py`) and enforces strict lazy-chunk budgets in CI.
 
 ---
 
