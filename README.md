@@ -45,41 +45,40 @@ flowchart LR
     API --> T1[Tier 1: DINOv3 ConvNeXt-Base@288 INT8<br/>98.74 MiB, p50 416 ms]
     T1 --> T2[Tier 2: Pre-Exit Visual kNN<br/>8,920 Iraqi/Medical Prototypes < 2.5 ms]
     T2 --> GATE{Tier 3: Stratified Conformal<br/>Safe Early Exit?}
-    GATE -->|Clear benign 2-6% ~462 ms| RES[Localized Verdict, Hazard Rules<br/>Interactive SVG Diagram & 26/26 Info]
-    GATE -->|Tier-4 ~94-98% of images| T4[Tier 4: Appellate Court<br/>SigLIP2 + MobileCLIP2 + DINOv3 ViT-Base INT8<br/>+ YOLOX-Nano ROI & Allowlist OCR + 7-Voice MetaStacker]
-    T4 -->|Confident local fusion p50 ~2.26 s| RES
-    T4 -->|Rare disagreement ~3.3-9.0% / 19.1% OOD| AZ[Tier 5: Azure AI Vision F0]
+    GATE -->|Clear benign ~1.5% ~441 ms| RES[Localized Verdict, Hazard Rules<br/>Interactive SVG Diagram & 26/26 Info]
+    GATE -->|Tier-4 ~98.5% of images| T4[Tier 4: Appellate Court<br/>SigLIP2 + MobileCLIP2 + DINOv3 ViT-Base INT8<br/>+ YOLOX-Nano ROI & Allowlist OCR + 7-Voice MetaStacker]
+    T4 -->|Confident local fusion p50 ~2.3 s| RES
+    T4 -->|Uncertain/disagree ~3.3-18.7%| AZ[Tier 5: Azure AI Vision F0]
     AZ --> RES
 ```
 
 ## Key Capabilities
 
 - **26 fine-grained categories:** 8 resin-coded plastics (`PET` through `Other`), paper, cardboard, laminated drink cartons, glass, steel/aluminum/other metals, food and yard organics, small and large e-waste, batteries, textiles, hazardous chemicals, medical waste, wood, construction debris, and general residual trash.
-- **Honest confidence + hazard fail-safes:** Never hides disagreement. Any combined hazard signal `>= 0.35`, or any dissenting single-source hazard `>= 0.85`, overrides consensus cleanly to `uncertain` with disposal safety warnings.
+- **Honest confidence + hazard fail-safes (`v10`):** Never hides disagreement. Multi-source hazard veto (`HAZ_PEAK_VETO=0.15` or summed `HAZ_SUM_VETO=0.20` across student/CLIP/SigLIP2/ViT/kNN/OCR), container OCR-only bleach/disinfectant checks, disagreement temperature calibration (`DISAGREE_TEMPERATURE=1.15`), and Early-Exit hazard blocking ensure hazardous/medical items do not pass silently as safe.
 - **Details-gated interactive reasoning graph:** Clicking the Details toggle reveals source timings and an interactive 3-column SVG diagram linking each model's raw visual sub-label through deduplicated rules to the final bin, with keyboard `Escape` support and full WCAG 2.2 AA contrast.
 - **Universal "Useful Information" (`معلومات مفيدة`):** Pre-disposal checklist, common mistakes, cited facts (EPA/WHO/UNEP), post-bin recycling journey, and interactive decomposition timeline covering all 26 categories (plus plastic resin codes 1-7).
 - **Zero-build accessible frontend:** Pure vanilla ES modules (`<= 150 KB raw` eager budget, lazy feature loading), zero tracking, full RTL/LTR switching, and dark/light themes.
 
 ---
 
-## Measured Benchmarks & Engineering Trade-offs
+## Headline Benchmarks (Cleaned Frozen Holdout & Live Production)
 
-Evaluated across five dHash-disjoint held-out benchmarks (`eval_b1_comparison.json`) plus live Oracle ARM64 HTTPS runs (`eval_gen2_live30.json`, `eval_phaseA_live30_ar.json`, `eval_gen2_final.json`), comparing Gen-2 (`v8`, `ea0f999`) directly against the immediate prior release Gen-1 (`v5c`, `f70ac42`):
+Headline accuracy, safety, and calibration come strictly from the cryptographically frozen, manually audited unseen **`holdout_v1` (`v1.1-audited`, `343` images, SHA-256 `68c28336...`)** (`eval_holdout_v1_1_baseline.json` vs `eval_v10_holdout.json`) and uncached live Oracle ARM64 HTTPS runs against `https://wasteai.duckdns.org` (`eval_v10_live100.json`, `eval_v10_live30.json`):
 
-| Benchmark | `v5c` Top-1 / Hazard / Exit | `v8` Top-1 / Hazard / Exit | Source JSON |
+| Headline Benchmark | `v9` Baseline (`cff4767`) | **`v10` Production (`bc94491`)** | Target / Status |
 | --- | --- | --- | --- |
-| Live `eval30` (30 photos) | `86.7%` / `100%` (`267 ms` `p50`) | `86.7%` / `100%` / `3.3%` (`2,222–2,261 ms` `p50`, `2,952–4,821 ms` `p95`, `3.3%` Azure) | `eval_phaseA_live30_ar.json`, `eval_gen2_live30.json`, `eval_wave4_30.json` |
-| Offline `eval200` (200 photos) | `88.0%` / `100%` / `54.0%` | `87.5%` (`94.5%` Broad) / `100%` / `3.5%` (`0` exit leaks, `5.0%` Azure) | `eval_b1_comparison.json` |
-| Offline `medical_ext` (343 photos) | `75.51%` / `96.67%` / `34.11%` | `78.13%` (`86.30%` Broad) / `97.50%` / `2.04%` (`0` exit leaks, `0.0%` Safe-OK) | `eval_b1_comparison.json` |
-| Offline `iraqi_val` (223 photos) | `68.16%` / `88.24%` / `40.36%` | `79.37%` (`+11.21pp`) / `91.18%` / `6.28%` (`0` exit leaks, `2.94%` Safe-OK) | `eval_b1_comparison.json` |
-| Unseen `holdout_v1` (346 photos) | `36.42%` / `57.85%` / `30.64%` (`7` leaks, `18.18%` Safe-OK) | `50.29%` (`+13.87pp`) / `80.17%` (`+22.32pp`) / `2.60%` (`2` leaks, `13.22%` Safe-OK) | `eval_b1_comparison.json` |
-| Oracle `load_probe` (`--n 15`) & RSS | `0/15` `503`s | `p50=2.179 s`, `p95=2.347 s`, `0/15` `503`s, `1.66 GiB` RSS | `eval_gen2_final.json` |
+| **Frozen `holdout_v1` (`v1.1-audited`, `343`)** | `70.55%` Top-1 / `7.75%` Haz-Safe (`10/129`) / `2` Exit leaks / `0.0739` ECE | **`68.80%` Top-1 (`76.09%` Broad) / `99.22%` Haz Recall / `0.78%` Haz-Safe (`1/129`) / `0` Exit leaks / `0.0713` ECE** | `haz_as_safe <= 2%` & `ECE <= 0.08` MET (`18.66%` uncertain, `12.54%` conf-wrong, `80.77%` medical) |
+| **Live Oracle `live100` (`100` items EN)** | — | **`75.00%` Top-1 (`80.00%` Broad) / `100%` Haz Recall (`30/30`) / `0.0%` Haz-Safe / `0.0602` ECE** | `p50=2,312 ms`, `p95=3,852 ms`, `18.0%` Azure, `16.0%` uncertain |
+| **Live Oracle `eval30` (`30` items AR)** | `86.67%` (`v9` live30) | **`86.67%` Top-1 (`100%` Broad) / `100%` Haz Recall (`3/3`) / `0.0%` Haz-Safe** | `0.1127` ECE (`N=30` sample), `p50=2,290 ms`, `p95=3,024 ms`, `3.33%` Azure |
+| **Oracle Stability & RSS (`bc94491`)** | `1.56–1.75 GiB` | **`1.78 GiB` RSS (`1.80 GiB` peak `<= 1.85 GiB`), `0/15 503`s (`load_probe`), `0` errors** | `8,249 MB` host RAM free (`12 GB` ARM64), `systemd-analyze 1.8 OK` |
+
+> **Secondary Historical Benchmarks:** Earlier non-holdout / domain-specific sets (`eval_v10_holdout.json`: `eval200` `85.0%` Top-1 / `0.0%` Haz-Safe, `medical_ext` `75.22%` Top-1 / `99.17%` Haz / `0.83%` Haz-Safe / `0.0525` ECE, `iraqi_val` `77.58%` Top-1 / `91.18%` Haz / `2.94%` Haz-Safe, and `eval_manifest_30` offline `83.33%` Top-1 / `0.0%` Haz-Safe) and `v5c`/`v8` comparisons (`eval_b1_comparison.json`) are retained for historical ablation continuity only and are **not** headline metrics.
 
 **Why these trade-offs?**
-1. **Safety-first Conformal Early Exit (`2.0–6.3%` exit rate):** Under strict `alpha_haz=0.008` + Pre-Exit Iraqi kNN gating, `v8` resolves clear benign items in `~441–462 ms` (`eval_phaseA_live30_ar.json`), while routing `~94–98%` of traffic through Tier-4 (`~2.22–2.26 s` live `p50` vs `267 ms` on `v5c`) to preserve `0` Early-Exit leaks across the 4 original benches (`796` images) and cut unseen `holdout_v1` exit leaks (`7 -> 2`) and hazard-as-safe-ok errors (`18.18% -> 13.22%`).
-2. **Local-first cascade (`AZURE_CASCADE_ONLY=true`, `MODAL_FALLBACK_ENABLED=false`):** Tier-1 (`415.9 ms` `p50`, `arm64_gen2_student_p4_bench.json`) through Tier-4 (`234.6 ms` `p50` ViT, `arm64_gen2_vit_p6_bench.json`) resolve `80.9–96.7%` of evaluated images locally (`91.0–96.7%` across legacy benches + live `eval30`; `80.9%` on unseen `holdout_v1`, `eval_b1_comparison.json`) without Modal photo egress.
-3. **Pure-NumPy 7-voice `MetaStacker` + `OOD_HAZARD_MIN=0.25`:** Context-gated log-probability fusion (`0.13 ms` CPU, `D-081`) + `preserve_vit_hazard()` guarantees that medical or hazardous detections never collapse into benign `"ok"` outputs.
-4. **Budgeted vanilla frontend:** Avoiding frameworks keeps the initial eager load under `52 KB gzip` (`148,943 B` raw / `51,660 B` gzip, `scripts/check_budget.py`) and enforces strict lazy-chunk budgets in CI.
+1. **Hazard veto & calibration (`7.75% -> 0.78%` Haz-Safe on `holdout_v1`):** `hazard_veto_signal` (`HAZ_PEAK_VETO=0.15`, `HAZ_SUM_VETO=0.20`), Early-Exit hazard guards (`stu_haz_sum >= 0.04`), container OCR-only hazard scanning, and `DISAGREE_TEMPERATURE=1.15` cut `holdout_v1` hazard-as-safe misses `10x` (`10 -> 1`), eliminated exit leaks (`2 -> 0`), and dropped `confident_wrong` (`16.33% -> 12.54%`) while intentionally trading `-1.75 pp` `strict_top1` (`70.55% -> 68.80%`) and rising `uncertain_rate` (`13.12% -> 18.66%`).
+2. **Local-first cascade (`AZURE_CASCADE_ONLY=true`, `MODAL_FALLBACK_ENABLED=false`):** Runs 6 ONNX models sequentially on 2 ARM64 CPU cores (`~2.29–2.31 s` live `p50`), resolving `81.3%–96.7%` locally without photo egress or Modal spend (`$0/mo`).
+3. **Budgeted vanilla frontend:** Zero-framework vanilla ES modules stay under `52 KB gzip` eager budget (`scripts/check_budget.py`) with strict CI hygiene and contrast verification.
 
 ---
 
