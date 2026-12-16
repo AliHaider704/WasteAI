@@ -41,7 +41,7 @@ def test_categories_shape():
 
 
 class _FakeOrchestrator:
-    async def run(self, data, lang, request_id):
+    async def run(self, data, lang, request_id, deadline=None):
         return {
             "request_id": request_id,
             "status": "ok",

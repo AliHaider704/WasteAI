@@ -57,9 +57,16 @@ async def classify(request: Request, image: UploadFile = File(...), lang: str = 
         await cache.record_issued(rid)
         note_result(request, hit)
         return hit
+    timed_out = False
+    deadline = time.monotonic() + get_settings().request_deadline_s
     try:
-        async with concurrency.limiter.slot():
-            result = await orch.run(data, lang, rid)
+        rem = concurrency.remaining_time(deadline)
+        async with concurrency.limiter.slot(timeout=rem):
+            run_rem = concurrency.remaining_time(deadline)
+            result = await asyncio.wait_for(
+                orch.run(data, lang, rid, deadline=deadline),
+                timeout=run_rem,
+            )
         if result.get("status") in ("ok", "uncertain"):
             await cache.put(key, result)
             await cache.record_issued(rid)
@@ -67,6 +74,12 @@ async def classify(request: Request, image: UploadFile = File(...), lang: str = 
         return result
     except AllSourcesFailed:
         return build_error("all_sources_failed", lang, rid)
+    except TimeoutError:
+        timed_out = True
+        return build_error("overloaded", lang, rid, {"Retry-After": "2"})
+    except asyncio.CancelledError:
+        timed_out = True
+        raise
     except Exception as exc:
         if getattr(exc, "code", None) == "overloaded":
             return build_error("overloaded", lang, rid, {"Retry-After": "2"})
@@ -74,4 +87,5 @@ async def classify(request: Request, image: UploadFile = File(...), lang: str = 
                                             "detail": type(exc).__name__})
         return build_error("internal_error", lang, rid)
     finally:
-        data.close()
+        if not timed_out:
+            data.close()

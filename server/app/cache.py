@@ -7,10 +7,16 @@ import hashlib
 import json
 import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
 TTL_SECONDS = 7 * 24 * 3600
+FEEDBACK_TTL_SECONDS = 90 * 24 * 3600
+FEEDBACK_MAX_ROWS = 50_000
+PURGE_INTERVAL_SECONDS = 3600.0
+_purge_lock = threading.Lock()
+_last_purge_at = 0.0
 _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS result_cache("
     "key TEXT PRIMARY KEY, result TEXT NOT NULL, ts INTEGER NOT NULL)",
@@ -66,16 +72,47 @@ def _put(key: str, result: dict) -> None:
         conn.close()
 
 
+def _purge_conn(conn: sqlite3.Connection, now: int) -> int:
+    conn.execute("DELETE FROM issued WHERE ts < ?", (now - TTL_SECONDS,))
+    cur = conn.execute("DELETE FROM result_cache WHERE ts < ?", (now - TTL_SECONDS,))
+    conn.execute("DELETE FROM feedback WHERE ts < ?", (now - FEEDBACK_TTL_SECONDS,))
+    conn.execute(
+        "DELETE FROM feedback WHERE rowid NOT IN ("
+        "SELECT rowid FROM feedback ORDER BY ts DESC, rowid DESC LIMIT ?)",
+        (FEEDBACK_MAX_ROWS,),
+    )
+    return cur.rowcount
+
+
+def _should_purge() -> bool:
+    now_m = time.monotonic()
+    with _purge_lock:
+        return _last_purge_at == 0.0 or now_m - _last_purge_at >= PURGE_INTERVAL_SECONDS
+
+
+def _mark_purged() -> None:
+    global _last_purge_at
+    with _purge_lock:
+        _last_purge_at = time.monotonic()
+
+
 def _record_issued(request_id: str) -> None:
     conn = connect()
+    did_purge = False
     try:
+        now = int(time.time())
         conn.execute(
             "INSERT OR REPLACE INTO issued(request_id, ts) VALUES(?,?)",
-            (request_id, int(time.time())),
+            (request_id, now),
         )
+        if _should_purge():
+            _purge_conn(conn, now)
+            did_purge = True
         conn.commit()
     finally:
         conn.close()
+    if did_purge:
+        _mark_purged()
 
 
 def _is_issued(request_id: str) -> bool:
@@ -91,14 +128,14 @@ def _is_issued(request_id: str) -> bool:
 
 
 def _purge() -> int:
+    global _last_purge_at
     conn = connect()
     try:
-        conn.execute("DELETE FROM issued WHERE ts < ?", (int(time.time()) - TTL_SECONDS,))
-        cur = conn.execute(
-            "DELETE FROM result_cache WHERE ts < ?", (int(time.time()) - TTL_SECONDS,)
-        )
+        count = _purge_conn(conn, int(time.time()))
         conn.commit()
-        return cur.rowcount
+        with _purge_lock:
+            _last_purge_at = time.monotonic()
+        return count
     finally:
         conn.close()
 

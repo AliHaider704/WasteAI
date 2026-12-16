@@ -2,11 +2,10 @@
 """Gen-2 Tier-1 student + Pre-Exit Tier-2 Iraqi kNN routing and hazard guardrails."""
 from __future__ import annotations
 
-import asyncio
 import time
 from dataclasses import dataclass
 
-from app import aggregator
+from app import aggregator, concurrency
 from app.aggregator import HAZARD_IDS
 from app.meta_stacker import preserve_vit_hazard
 from app.sources.vision_head import OOD_HAZARD_MIN
@@ -45,6 +44,7 @@ async def run_tier1_and_pre_knn(
     onnx_lock_fn,
     timeout: float,
     alt_shown: int = 2,
+    deadline: float | None = None,
 ) -> Tier1Result:
     """Run Tier-1 student, query Pre-Exit kNN index, and evaluate safe Conformal Early Exit."""
     stu_res, stu_subs, stu_probs, stu_emb = None, {}, {}, None
@@ -54,17 +54,19 @@ async def run_tier1_and_pre_knn(
 
     ts = time.perf_counter()
     use_emb = hasattr(student, "classify_with_emb")
+    rem, capped = concurrency.deadline_bound(deadline, timeout)
     try:
-        coro = student.classify_with_emb(data) if use_emb else student.classify_full(data)
-        if st.onnx_sequential:
-            async with onnx_lock_fn():
-                out = await asyncio.wait_for(coro, timeout)
-        else:
-            out = await asyncio.wait_for(coro, timeout)
+        lock = onnx_lock_fn() if st.onnx_sequential else None
+        fn = (lambda: student.classify_with_emb(data)) if use_emb else (lambda: student.classify_full(data))
+        out = await concurrency.run_onnx_locked(lock, fn, rem)
         if use_emb:
             stu_res, stu_subs, stu_probs, stu_emb = out
         else:
             stu_res, stu_subs, stu_probs = out
+    except TimeoutError:
+        if capped:
+            raise
+        stu_res, stu_subs, stu_probs, stu_emb = None, {}, {}, None
     except Exception:
         stu_res, stu_subs, stu_probs, stu_emb = None, {}, {}, None
     t_stu = max(0, int((time.perf_counter() - ts) * 1000))
@@ -180,22 +182,25 @@ async def run_vit_tier4(
     st,
     onnx_lock_fn,
     timeout: float,
+    deadline: float | None = None,
 ) -> tuple[object | None, dict[str, dict], dict[str, float], int]:
     """Run optional Tier-4 DINOv3 ViT-Base specialist strictly on non-early-exit requests."""
     if vit_t4 is None or not getattr(vit_t4, "ready", False):
         return None, {}, {}, 0
     t0 = time.perf_counter()
+    rem, capped = concurrency.deadline_bound(deadline, timeout)
     try:
-        if st.onnx_sequential:
-            async with onnx_lock_fn():
-                out = await asyncio.wait_for(vit_t4.classify_full(data), timeout)
-        else:
-            out = await asyncio.wait_for(vit_t4.classify_full(data), timeout)
+        lock = onnx_lock_fn() if st.onnx_sequential else None
+        out = await concurrency.run_onnx_locked(lock, lambda: vit_t4.classify_full(data), rem)
         res, subs, probs = out
         t_ms = max(0, int((time.perf_counter() - t0) * 1000))
         if getattr(res, "ok", False) and probs:
             return res, subs or {}, probs, t_ms
         return None, {}, {}, t_ms
+    except TimeoutError:
+        if capped:
+            raise
+        return None, {}, {}, max(0, int((time.perf_counter() - t0) * 1000))
     except Exception:
         return None, {}, {}, max(0, int((time.perf_counter() - t0) * 1000))
 

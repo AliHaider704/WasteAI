@@ -6,7 +6,7 @@ import logging
 import time
 from weakref import WeakKeyDictionary
 
-from app import aggregator, catalog, gen2_router, mapper, mapper_v2, policy, weighting
+from app import aggregator, catalog, concurrency, gen2_router, mapper, mapper_v2, policy, weighting
 from app.config import get_settings
 from app.sources.vision_azure import VisionAzure
 from app.sources.vision_reciclapi import VisionReciclAPI
@@ -47,18 +47,23 @@ def _pairs(top) -> list[tuple[str, float]]:
 
 
 async def _call(name: str, src, data: bytes, sublabels: dict[str, dict],
-                embeddings: dict[str, object] | None = None):
+                embeddings: dict[str, object] | None = None,
+                timeout: float | None = None, deadline: float | None = None,
+                unguarded: bool = False):
     embed_fn = getattr(src, "embed_and_classify", None)
     rich = getattr(src, "classify_rich", None)
     fn = embed_fn if (embed_fn is not None and embeddings is not None) else (
-        rich if rich is not None else next(
-            (getattr(src, m) for m in ("classify", "predict", "run") if hasattr(src, m)), None
-        )
+        rich or next((getattr(src, m) for m in ("classify", "predict", "run") if hasattr(src, m)), None)
+    )
+    call_to, capped = (
+        (None, False)
+        if unguarded
+        else concurrency.deadline_bound(deadline, TIMEOUT if timeout is None else timeout)
     )
     try:
         res = fn(data)
         if inspect.isawaitable(res):
-            res = await asyncio.wait_for(res, TIMEOUT)
+            res = await (res if unguarded else asyncio.wait_for(res, call_to))
         if isinstance(res, tuple):
             subs = res[1] if len(res) >= 2 else None
             if len(res) == 3 and embeddings is not None and res[2] is not None:
@@ -68,15 +73,21 @@ async def _call(name: str, src, data: bytes, sublabels: dict[str, dict],
                 sublabels[name] = subs
         pairs = _pairs(_get(res, "top", []))
         return name, bool(_get(res, "ok", False)), pairs
+    except TimeoutError:
+        if capped:
+            raise
+        return name, False, []
     except Exception:  # a failing source is skipped, never fatal
         return name, False, []
 
 
 async def _timed(name: str, src, data: bytes, timings: dict, sublabels: dict[str, dict],
-                 embeddings: dict[str, object] | None = None):
+                 embeddings: dict[str, object] | None = None,
+                 timeout: float | None = None, deadline: float | None = None,
+                 unguarded: bool = False):
     """Run one source call and record its duration (monotonic clock, ms)."""
     t = time.perf_counter()
-    res = await _call(name, src, data, sublabels, embeddings)
+    res = await _call(name, src, data, sublabels, embeddings, timeout, deadline, unguarded=unguarded)
     timings[name] = max(0, int((time.perf_counter() - t) * 1000))
     return res
 
@@ -280,7 +291,7 @@ class Orchestrator:
             out["evidence"] = ev
         return out
 
-    async def run(self, data, lang: str, request_id: str) -> dict:
+    async def run(self, data, lang: str, request_id: str, deadline: float | None = None) -> dict:
         st = get_settings()
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
@@ -292,7 +303,7 @@ class Orchestrator:
         knn_bank, sup_head = getattr(self, "knn_bank", None), getattr(self, "sup_head", None)
         conformal = getattr(self, "conformal", None)
         t1 = await gen2_router.run_tier1_and_pre_knn(
-            student, knn_bank, conformal, data, st, _onnx_lock, TIMEOUT, ALT_SHOWN
+            student, knn_bank, conformal, data, st, _onnx_lock, TIMEOUT, ALT_SHOWN, deadline=deadline
         )
         stu_res, stu_subs, stu_probs, t_stu = t1.stu_res, t1.stu_subs, t1.stu_probs, t1.t_stu
         if t1.early_decision is not None:
@@ -312,14 +323,23 @@ class Orchestrator:
             other_stage = [(i, n, s) for i, (n, s) in enumerate(stage1) if n not in ("local_onnx", "clip")]
 
             async def _run_locals():
-                async with _onnx_lock():
-                    return [
-                        (idx, await _timed(n, s, data, timings, sublabels, embeddings))
-                        for idx, n, s in local_stage
-                    ]
+                out, lock = [], _onnx_lock()
+                for idx, n, s in local_stage:
+                    rem, capped = concurrency.deadline_bound(deadline, TIMEOUT)
+                    t = time.perf_counter()
+                    try:
+                        res = await concurrency.run_onnx_locked(lock, lambda n=n, s=s: _call(
+                            n, s, data, sublabels, embeddings, unguarded=True), rem)
+                    except TimeoutError:
+                        if capped:
+                            raise
+                        res = (n, False, [])
+                    timings[n] = max(0, int((time.perf_counter() - t) * 1000))
+                    out.append((idx, res))
+                return out
 
             async def _run_other(idx, n, s):
-                return [(idx, await _timed(n, s, data, timings, sublabels, embeddings))]
+                return [(idx, await _timed(n, s, data, timings, sublabels, embeddings, deadline=deadline))]
 
             batches = await asyncio.gather(
                 *([_run_locals()] if local_stage else []),
@@ -329,7 +349,7 @@ class Orchestrator:
             results = [res for _, res in indexed]
         else:
             results = await asyncio.gather(
-                *[_timed(n, s, data, timings, sublabels, embeddings) for n, s in stage1]
+                *[_timed(n, s, data, timings, sublabels, embeddings, deadline=deadline) for n, s in stage1]
             )
         usable = {
             name: scores
@@ -339,7 +359,7 @@ class Orchestrator:
         zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
         vit_res, vit_subs, vit_probs, t_vit = (
             await gen2_router.run_vit_tier4(
-                getattr(self, "vit_t4", None), data, st, _onnx_lock, TIMEOUT
+                getattr(self, "vit_t4", None), data, st, _onnx_lock, TIMEOUT, deadline=deadline
             )
             if (zs_clip and zs_local) else (None, {}, {}, 0)
         )
@@ -350,9 +370,7 @@ class Orchestrator:
                 usable, embeddings, t1, student, sup_head, knn_bank, meta_stacker, st, vit_probs
             )
             usable["clip"], usable["local_onnx"] = fused.clip_probs, fused.local_probs
-            knn_match, sup_probs, t4_disagree = (
-                fused.knn_match, fused.sup_probs, fused.disagree
-            )
+            knn_match, sup_probs, t4_disagree = fused.knn_match, fused.sup_probs, fused.disagree
             gen2_router.attach_aux_sources(
                 results, timings, sublabels, stu_res, stu_subs, stu_probs, t_stu, student,
                 vit_res, vit_subs, vit_probs, t_vit, _pairs,
@@ -375,18 +393,13 @@ class Orchestrator:
             ok_w4 = await wave4.refine_local(
                 data, usable, zs_clip or {}, zs_local or {}, student,
                 knn_match is not None, _onnx_lock, st.onnx_sequential, st.crop_alpha, st.ocr_alpha,
-                ocr_out=ocr_out,
+                ocr_out=ocr_out, deadline=deadline,
             )
-            if (
-                ocr_out
-                and meta_stacker is not None
-                and getattr(meta_stacker, "ready", False)
-                and zs_clip and zs_local and stu_probs
-            ):
+            if (ocr_out and meta_stacker is not None and getattr(meta_stacker, "ready", False)
+                    and zs_clip and zs_local and stu_probs):
                 refused = meta_stacker.fuse(
-                    stu_probs, zs_clip, zs_local,
-                    sup_probs=sup_probs, knn_match=knn_match, ocr_probs=ocr_out,
-                    vit_probs=vit_probs,
+                    stu_probs, zs_clip, zs_local, sup_probs=sup_probs,
+                    knn_match=knn_match, ocr_probs=ocr_out, vit_probs=vit_probs,
                 )
                 crop_veto = any(
                     max(usable["clip"].get(h, 0.0), usable["local_onnx"].get(h, 0.0)) >= 0.25
@@ -402,7 +415,7 @@ class Orchestrator:
         # Local-first cascade: call Azure only if local failed, disagreed, or stayed uncertain
         need_azure = first is None or first.status != "ok" or first.agreement != "full"
         if deferred_azure is not None and need_azure:
-            az_res = await _timed("azure", deferred_azure, data, timings, sublabels)
+            az_res = await _timed("azure", deferred_azure, data, timings, sublabels, deadline=deadline)
             results.append(az_res)
             if az_res[1]:
                 scores = _score(az_res[2], "azure", local_obj)
@@ -418,7 +431,7 @@ class Orchestrator:
                 "event": "degraded", "request_id": request_id,
                 "source_status": {n: ok for n, ok, _ in results}})
         if wave4 is not None and await wave4.try_modal(
-            data, usable, zs_clip or {}, zs_local or {}, first, st.modal_alpha
+            data, usable, zs_clip or {}, zs_local or {}, first, st.modal_alpha, deadline=deadline
         ):
             first = aggregator.decide(usable, _strengths(results, usable, local_obj)) if usable else None
 

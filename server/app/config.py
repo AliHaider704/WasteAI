@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     ok_partial_min: float = Field(0.55, gt=0, le=1)
     pipeline_ver: str = "v1"
     onnx_sequential: bool = True
+    request_deadline_s: float = Field(12.0, gt=1.0, le=14.0)
     preproc_letterbox: bool = False
     hierarchical_v1: bool = False
     clip_enabled: bool = False

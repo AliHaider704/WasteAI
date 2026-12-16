@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+from app import concurrency
 from app.aggregator import HAZARD_IDS
 from app.sources.cropper import ObjectCropper
 from app.sources.ocr_signal import LocalOcrSignal
@@ -80,6 +81,7 @@ class Wave4Refiner:
         crop_alpha: float,
         ocr_alpha: float,
         ocr_out: dict[str, float] | None = None,
+        deadline: float | None = None,
     ) -> bool:
         """Run conditional cropper and OCR under ONNX lock on uncertain/disagreed Tier-4 items."""
         if "clip" not in usable or "local_onnx" not in usable:
@@ -88,13 +90,14 @@ class Wave4Refiner:
         stu_ready = bool(getattr(student, "ready", False))
         cropped = None
         last_ocr: dict[str, float] = {}
+        close_crop = True
         try:
             if self.cropper is not None and getattr(self.cropper, "ready", False):
                 cropped = await self._run_locked(
-                    self.cropper.detect_and_crop, data, onnx_lock_fn, sequential
+                    self.cropper.detect_and_crop, data, onnx_lock_fn, sequential, deadline
                 )
             if cropped is not None and stu_ready:
-                res, _, c_probs = await self._infer_crop(student, cropped, onnx_lock_fn, sequential)
+                res, _, c_probs = await self._infer_crop(student, cropped, onnx_lock_fn, sequential, deadline)
                 if getattr(res, "ok", False) and c_probs:
                     sb = student.blend(
                         c_probs, usable["clip"], usable["local_onnx"],
@@ -105,12 +108,14 @@ class Wave4Refiner:
                         changed = True
             if self.ocr is not None and getattr(self.ocr, "ready", False):
                 ocr_probs = (
-                    await self._run_locked(self.ocr.extract_scores, cropped, onnx_lock_fn, sequential)
+                    await self._run_locked(
+                        self.ocr.extract_scores, cropped, onnx_lock_fn, sequential, deadline
+                    )
                     if cropped is not None else {}
                 )
                 if not ocr_probs:
                     ocr_probs = await self._run_locked(
-                        self.ocr.extract_scores, data, onnx_lock_fn, sequential
+                        self.ocr.extract_scores, data, onnx_lock_fn, sequential, deadline
                     )
                 if ocr_probs:
                     blended = _blend_probs(usable, ocr_probs, zs_clip, zs_local, ocr_alpha)
@@ -119,26 +124,27 @@ class Wave4Refiner:
                         last_ocr = ocr_probs
                     if blended:
                         changed = True
+        except BaseException:
+            close_crop = False
+            raise
         finally:
-            if cropped is not None:
+            if cropped is not None and close_crop:
                 cropped.close()
         if ocr_out is not None and last_ocr:
             ocr_out.update(last_ocr)
         return changed
 
     @staticmethod
-    async def _run_locked(fn, arg, onnx_lock_fn, sequential: bool):
-        if sequential:
-            async with onnx_lock_fn():
-                return await asyncio.to_thread(fn, arg)
-        return await asyncio.to_thread(fn, arg)
+    async def _run_locked(fn, arg, onnx_lock_fn, sequential: bool, deadline: float | None = None):
+        rem = concurrency.remaining_time(deadline)
+        lock = onnx_lock_fn() if sequential else None
+        return await concurrency.run_onnx_locked(lock, lambda: asyncio.to_thread(fn, arg), rem)
 
     @staticmethod
-    async def _infer_crop(student, cropped, onnx_lock_fn, sequential: bool):
-        if sequential:
-            async with onnx_lock_fn():
-                return await student.classify_full(cropped)
-        return await student.classify_full(cropped)
+    async def _infer_crop(student, cropped, onnx_lock_fn, sequential: bool, deadline: float | None = None):
+        rem = concurrency.remaining_time(deadline)
+        lock = onnx_lock_fn() if sequential else None
+        return await concurrency.run_onnx_locked(lock, lambda: student.classify_full(cropped), rem)
 
     async def try_modal(
         self,
@@ -148,6 +154,7 @@ class Wave4Refiner:
         zs_local: dict[str, float],
         first,
         modal_alpha: float,
+        deadline: float | None = None,
     ) -> bool:
         """Conditional non-blocking serverless GPU fallback when local+Azure stayed uncertain."""
         if self.modal is None or not getattr(self.modal, "ready", False):
@@ -156,7 +163,12 @@ class Wave4Refiner:
             return False
         if not any(k in usable for k in ("clip", "local_onnx")):
             return False
-        scores = await self.modal.classify(data)
+        rem = concurrency.remaining_time(deadline)
+        scores = (
+            await asyncio.wait_for(self.modal.classify(data), rem)
+            if rem is not None
+            else await self.modal.classify(data)
+        )
         if not scores:
             return False
         return _blend_probs(usable, scores, zs_clip, zs_local, modal_alpha)
