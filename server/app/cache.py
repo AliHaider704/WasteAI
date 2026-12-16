@@ -128,13 +128,11 @@ def _is_issued(request_id: str) -> bool:
 
 
 def _purge() -> int:
-    global _last_purge_at
     conn = connect()
     try:
         count = _purge_conn(conn, int(time.time()))
         conn.commit()
-        with _purge_lock:
-            _last_purge_at = time.monotonic()
+        _mark_purged()
         return count
     finally:
         conn.close()

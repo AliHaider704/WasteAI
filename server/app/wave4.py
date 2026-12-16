@@ -94,10 +94,13 @@ class Wave4Refiner:
         try:
             if self.cropper is not None and getattr(self.cropper, "ready", False):
                 cropped = await self._run_locked(
-                    self.cropper.detect_and_crop, data, onnx_lock_fn, sequential, deadline
+                    lambda: asyncio.to_thread(self.cropper.detect_and_crop, data),
+                    onnx_lock_fn, sequential, deadline,
                 )
             if cropped is not None and stu_ready:
-                res, _, c_probs = await self._infer_crop(student, cropped, onnx_lock_fn, sequential, deadline)
+                res, _, c_probs = await self._run_locked(
+                    lambda: student.classify_full(cropped), onnx_lock_fn, sequential, deadline,
+                )
                 if getattr(res, "ok", False) and c_probs:
                     sb = student.blend(
                         c_probs, usable["clip"], usable["local_onnx"],
@@ -109,13 +112,15 @@ class Wave4Refiner:
             if self.ocr is not None and getattr(self.ocr, "ready", False):
                 ocr_probs = (
                     await self._run_locked(
-                        self.ocr.extract_scores, cropped, onnx_lock_fn, sequential, deadline
+                        lambda: asyncio.to_thread(self.ocr.extract_scores, cropped),
+                        onnx_lock_fn, sequential, deadline,
                     )
                     if cropped is not None else {}
                 )
                 if not ocr_probs:
                     ocr_probs = await self._run_locked(
-                        self.ocr.extract_scores, data, onnx_lock_fn, sequential, deadline
+                        lambda: asyncio.to_thread(self.ocr.extract_scores, data),
+                        onnx_lock_fn, sequential, deadline,
                     )
                 if ocr_probs:
                     blended = _blend_probs(usable, ocr_probs, zs_clip, zs_local, ocr_alpha)
@@ -135,16 +140,10 @@ class Wave4Refiner:
         return changed
 
     @staticmethod
-    async def _run_locked(fn, arg, onnx_lock_fn, sequential: bool, deadline: float | None = None):
+    async def _run_locked(coro_fn, onnx_lock_fn, sequential: bool, deadline: float | None = None):
         rem = concurrency.remaining_time(deadline)
         lock = onnx_lock_fn() if sequential else None
-        return await concurrency.run_onnx_locked(lock, lambda: asyncio.to_thread(fn, arg), rem)
-
-    @staticmethod
-    async def _infer_crop(student, cropped, onnx_lock_fn, sequential: bool, deadline: float | None = None):
-        rem = concurrency.remaining_time(deadline)
-        lock = onnx_lock_fn() if sequential else None
-        return await concurrency.run_onnx_locked(lock, lambda: student.classify_full(cropped), rem)
+        return await concurrency.run_onnx_locked(lock, coro_fn, rem)
 
     async def try_modal(
         self,

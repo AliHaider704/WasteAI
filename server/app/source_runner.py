@@ -5,13 +5,12 @@ from __future__ import annotations
 import asyncio
 import inspect
 import time
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
 from app import concurrency
 from app.response_builder import get_field, pairs
 
 
-@runtime_checkable
 class ClassificationSource(Protocol):
     """Unified classification source contract (.classify or .embed_and_classify)."""
 
@@ -63,13 +62,10 @@ async def timed_source(
     embeddings: dict[str, object] | None = None,
     timeout: float = 15.0,
     deadline: float | None = None,
-    unguarded: bool = False,
 ) -> tuple[str, bool, list[tuple[str, float]]]:
     """Run one source call and record its duration (monotonic clock, ms)."""
     t = time.perf_counter()
-    res = await call_source(
-        name, src, data, sublabels, embeddings, timeout, deadline, unguarded=unguarded,
-    )
+    res = await call_source(name, src, data, sublabels, embeddings, timeout, deadline)
     timings[name] = max(0, int((time.perf_counter() - t) * 1000))
     return res
 

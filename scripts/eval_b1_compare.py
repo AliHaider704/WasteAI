@@ -54,17 +54,6 @@ def _vec_from_dict(d: dict[str, float], cats: list[str]) -> np.ndarray:
     return np.array([float(d.get(c, 0.0)) for c in cats], dtype=np.float32)
 
 
-async def _noop_lock():
-    class _L:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *_a):
-            return False
-
-    return _L()
-
-
 def _calibrate_recal_from_val_only(alpha_haz: float = 0.025) -> dict:
     d = np.load(LM_DIR / "gen2_student/val_conformal_logits.npz", allow_pickle=False)
     logits, labels = d["logits"].astype(np.float64), d["labels"].astype(np.int64)
@@ -116,7 +105,7 @@ def _eval_v5c_dataset(
                 prep = PreparedImage(raw.convert("RGB"), "b1")
                 usable = {"clip": uc, "local_onnx": ul}
                 ok = asyncio.run(w4.refine_local(
-                    prep, usable, zc, zl, stu1, km is not None, _noop_lock, False, 0.35, 0.45,
+                    prep, usable, zc, zl, stu1, km is not None, None, False, 0.35, 0.45,
                 ))
                 if ok:
                     d = aggregator.decide(usable)

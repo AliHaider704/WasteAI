@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import cache, concurrency, gen2_router, imaging
+from app import cache, concurrency, gen2_router, imaging, source_runner
 from app import orchestrator as orch_mod
 from app.config import get_settings
 from app.main import app
@@ -307,5 +307,73 @@ def test_orchestrator_expired_deadline_propagates_timeout():
     async def _run():
         with pytest.raises(TimeoutError):
             await orch.run(b"x", "en", "rid-exp", deadline=time.monotonic() - 0.001)
+
+    asyncio.run(_run())
+
+
+def test_classify_timeout_skips_image_close(monkeypatch):
+    closed = []
+
+    class _TrackedImg:
+        sha256 = "timeout-img"
+
+        def close(self):
+            closed.append(True)
+
+    class _TimeoutOrch:
+        async def run(self, data, lang, request_id, deadline=None):
+            await asyncio.sleep(1.5)
+            return {"status": "ok"}
+
+    async def _no_cache(_k):
+        return None
+
+    monkeypatch.setenv("REQUEST_DEADLINE_S", "1.05")
+    get_settings.cache_clear()
+    monkeypatch.setattr(classify_route.imaging, "prepare", lambda _raw: _TrackedImg())
+    monkeypatch.setattr(classify_route, "get_orchestrator", lambda _a: _TimeoutOrch())
+    monkeypatch.setattr(classify_route.cache, "get", _no_cache)
+
+    async def _invoke():
+        req = SimpleNamespace(
+            app=app, state=SimpleNamespace(), headers={}, client=SimpleNamespace(host="127.0.0.1"),
+        )
+        up = SimpleNamespace(read=lambda _n: asyncio.sleep(0, result=_png()))
+        return await classify_route.classify(req, image=up, lang="en")
+
+    try:
+        res = asyncio.run(_invoke())
+        assert res.status_code == 503
+        assert closed == []
+    finally:
+        get_settings.cache_clear()
+
+
+def test_run_vit_tier4_and_stage1_propagate_capped_deadline_timeout():
+    class _SlowVit:
+        ready = True
+
+        async def classify_full(self, _data):
+            await asyncio.sleep(0.5)
+            return SimpleNamespace(ok=True, top=[]), {}, {}
+
+    class _SlowClip:
+        async def classify(self, _data):
+            await asyncio.sleep(0.5)
+            return SimpleNamespace(ok=True, top=[])
+
+    st = SimpleNamespace(onnx_sequential=False)
+
+    async def _run():
+        with pytest.raises(TimeoutError):
+            await gen2_router.run_vit_tier4(
+                _SlowVit(), b"x", st, orch_mod._onnx_lock,
+                timeout=5.0, deadline=time.monotonic() + 0.04,
+            )
+        with pytest.raises(TimeoutError):
+            await source_runner.run_stage1(
+                [("clip", _SlowClip())], b"x", {}, {}, {}, True,
+                orch_mod._onnx_lock, timeout=5.0, deadline=time.monotonic() + 0.04,
+            )
 
     asyncio.run(_run())

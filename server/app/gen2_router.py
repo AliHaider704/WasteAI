@@ -35,6 +35,20 @@ def should_early_exit(verdict, stu_probs: dict[str, float], pre_knn: tuple | Non
     return True
 
 
+async def _call_onnx(coro_fn, st, onnx_lock_fn, timeout: float, deadline: float | None):
+    """Run one ONNX stage under bounded deadline and optional sequential lock."""
+    rem, capped = concurrency.deadline_bound(deadline, timeout)
+    try:
+        lock = onnx_lock_fn() if st.onnx_sequential else None
+        return await concurrency.run_onnx_locked(lock, coro_fn, rem), True
+    except TimeoutError:
+        if capped:
+            raise
+        return None, False
+    except Exception:
+        return None, False
+
+
 async def run_tier1_and_pre_knn(
     student,
     knn_bank,
@@ -54,21 +68,13 @@ async def run_tier1_and_pre_knn(
 
     ts = time.perf_counter()
     use_emb = hasattr(student, "classify_with_emb")
-    rem, capped = concurrency.deadline_bound(deadline, timeout)
-    try:
-        lock = onnx_lock_fn() if st.onnx_sequential else None
-        fn = (lambda: student.classify_with_emb(data)) if use_emb else (lambda: student.classify_full(data))
-        out = await concurrency.run_onnx_locked(lock, fn, rem)
+    fn = (lambda: student.classify_with_emb(data)) if use_emb else (lambda: student.classify_full(data))
+    out, ok = await _call_onnx(fn, st, onnx_lock_fn, timeout, deadline)
+    if ok:
         if use_emb:
             stu_res, stu_subs, stu_probs, stu_emb = out
         else:
             stu_res, stu_subs, stu_probs = out
-    except TimeoutError:
-        if capped:
-            raise
-        stu_res, stu_subs, stu_probs, stu_emb = None, {}, {}, None
-    except Exception:
-        stu_res, stu_subs, stu_probs, stu_emb = None, {}, {}, None
     t_stu = max(0, int((time.perf_counter() - ts) * 1000))
 
     pre_knn = None
@@ -188,21 +194,14 @@ async def run_vit_tier4(
     if vit_t4 is None or not getattr(vit_t4, "ready", False):
         return None, {}, {}, 0
     t0 = time.perf_counter()
-    rem, capped = concurrency.deadline_bound(deadline, timeout)
-    try:
-        lock = onnx_lock_fn() if st.onnx_sequential else None
-        out = await concurrency.run_onnx_locked(lock, lambda: vit_t4.classify_full(data), rem)
-        res, subs, probs = out
-        t_ms = max(0, int((time.perf_counter() - t0) * 1000))
-        if getattr(res, "ok", False) and probs:
-            return res, subs or {}, probs, t_ms
+    out, ok = await _call_onnx(lambda: vit_t4.classify_full(data), st, onnx_lock_fn, timeout, deadline)
+    t_ms = max(0, int((time.perf_counter() - t0) * 1000))
+    if not ok:
         return None, {}, {}, t_ms
-    except TimeoutError:
-        if capped:
-            raise
-        return None, {}, {}, max(0, int((time.perf_counter() - t0) * 1000))
-    except Exception:
-        return None, {}, {}, max(0, int((time.perf_counter() - t0) * 1000))
+    res, subs, probs = out
+    if getattr(res, "ok", False) and probs:
+        return res, subs or {}, probs, t_ms
+    return None, {}, {}, t_ms
 
 
 def attach_aux_sources(
