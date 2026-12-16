@@ -11,6 +11,7 @@ const RTL_LANGS = new Set(["ar"]);
 const STORAGE_KEY = "wasteai.lang";
 const cache = {};
 let current = null;
+let langSeq = 0;
 
 function readSaved() {
   try {
@@ -48,8 +49,15 @@ async function loadDictionary(lang) {
 
 function setDirection(lang) {
   const root = document.documentElement;
+  const dir = RTL_LANGS.has(lang) ? "rtl" : "ltr";
   root.lang = lang;
-  root.dir = RTL_LANGS.has(lang) ? "rtl" : "ltr";
+  root.dir = dir;
+  if (document.body) document.body.dir = dir;
+  if (dir === "ltr") {
+    root.querySelectorAll('[dir="rtl"]:not(noscript):not(noscript *)').forEach((n) => {
+      if (n !== root && n !== document.body && n.tagName !== "BDI") n.removeAttribute("dir");
+    });
+  }
 }
 
 export function getLang() {
@@ -90,15 +98,21 @@ export function translateDocument(scope = document) {
 /** Switches language: loads the dictionary, sets lang/dir, saves, translates, notifies listeners. */
 export async function setLanguage(lang, { persist = true } = {}) {
   const target = SUPPORTED.includes(lang) ? lang : DEFAULT_LANG;
+  const seq = ++langSeq;
   setDirection(target); // immediate, so layout flips before the dictionary arrives
+  let dict = null;
   try {
-    window.__i18n = await loadDictionary(target);
+    dict = await loadDictionary(target);
   } catch (err) {
-    window.__i18n = window.__i18n || {};
+    dict = window.__i18n || {};
   }
+  if (seq !== langSeq) return;
+  window.__i18n = dict;
   current = target;
   if (persist) save(target);
   await Promise.all([...namespaces].map((slug) => mergeNamespace(slug, target)));
+  if (seq !== langSeq) return;
+  setDirection(target);
   translateDocument();
   document.documentElement.removeAttribute("data-i18n-pending"); // reveal the shell: no blank wait for the CSS failsafe
   document.dispatchEvent(new CustomEvent("i18n:change", { detail: { lang: target, dir: document.documentElement.dir } }));

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image
 
-from app import aggregator, config, gen2_router
+from app import aggregator, config
 from app.imaging import PreparedImage
 from app.meta_stacker import hazard_veto_signal, preserve_vit_hazard
 from app.orchestrator import Orchestrator
@@ -31,19 +31,6 @@ def test_preserve_tier4_hazard_guards_clip_and_local_when_vit_absent():
         {"cardboard": 0.85, "hazardous_chemical": 0.06}, {},
     )
     assert sum_guard is True
-
-
-def test_early_exit_blocks_plastic_lookalikes_and_summed_hazard_mass():
-    for blocked in ("plastic_hdpe", "plastic_unknown", "plastic_pet"):
-        v = SimpleNamespace(can_early_exit=True, top_id=blocked)
-        assert not gen2_router.should_early_exit(v, {blocked: 0.99}, None)
-    v_card = SimpleNamespace(can_early_exit=True, top_id="cardboard")
-    assert gen2_router.should_early_exit(
-        v_card, {"cardboard": 0.94, "medical": 0.02, "battery": 0.025}, None,
-    ) is False
-    assert gen2_router.should_early_exit(
-        v_card, {"cardboard": 0.96, "paper": 0.02, "medical": 0.01}, None,
-    ) is True
 
 
 def test_decide_raw_disagree_calibration_and_hazard_veto(monkeypatch):

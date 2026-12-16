@@ -88,14 +88,18 @@ def load_all_exclusions(
 
 
 def verify_manifest_disjoint(
-    manifest_path: Path, eval_dir: Path = EVAL_DIR, thresh: int = 6
+    manifest_path: Path,
+    eval_dir: Path = EVAL_DIR,
+    thresh: int = 6,
+    extra_splits: tuple[str, ...] = (),
 ) -> list[str]:
     """Verify a frozen holdout manifest has 0 path, cross-split, or internal dHash leaks."""
     doc = json.loads(manifest_path.read_text("utf-8"))
     items = doc.get("items") or []
     if not items:
         return ["empty manifest"]
-    excl_paths, excl_hashes = load_all_exclusions(eval_dir)
+    splits = tuple(dict.fromkeys(ALL_EXISTING_SPLITS + extra_splits))
+    excl_paths, excl_hashes = load_all_exclusions(eval_dir, splits)
     cand_hashes = np.asarray([int(it["dhash"], 16) for it in items], dtype=np.uint64)
     errs: list[str] = []
     for i, it in enumerate(items):

@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     w_clip: float = Field(0.3, gt=0, le=1)  # A40, used only when CLIP_ENABLED=true
     ok_full_min: float = Field(0.52, gt=0, le=1)
     ok_partial_min: float = Field(0.55, gt=0, le=1)
-    pipeline_ver: str = "v1"
+    pipeline_ver: str = "v10"
     onnx_sequential: bool = True
     request_deadline_s: float = Field(12.0, gt=1.0, le=14.0)
     preproc_letterbox: bool = False
@@ -45,8 +45,6 @@ class Settings(BaseSettings):
     student_tier4_alpha: float = Field(0.55, ge=0, le=1)
     vit_t4_enabled: bool = False
     meta_stacker_enabled: bool = False
-    conformal_v1: bool = False
-    early_exit_enabled: bool = False
     crop_enabled: bool = False
     crop_alpha: float = Field(0.35, ge=0, le=1)
     ocr_enabled: bool = False

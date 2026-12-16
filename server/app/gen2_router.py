@@ -5,14 +5,13 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from app import aggregator, concurrency
+from app import concurrency
 from app.aggregator import HAZARD_IDS
 from app.meta_stacker import hazard_veto_signal, preserve_vit_hazard
 
-_EXIT_BLOCK_CATS = frozenset({
-    "plastic_hdpe", "plastic_unknown", "plastic_pet", "plastic_pp", "plastic_other",
+_CONTAINER_OCR_CATS = frozenset({
+    "plastic_hdpe", "plastic_unknown", "plastic_pet", "plastic_pp", "plastic_other", "glass",
 })
-_CONTAINER_OCR_CATS = _EXIT_BLOCK_CATS | {"glass"}
 
 
 @dataclass
@@ -23,22 +22,6 @@ class Tier1Result:
     stu_emb: object
     pre_knn: tuple | None
     t_stu: int
-    early_decision: aggregator.Decision | None
-
-
-def should_early_exit(verdict, stu_probs: dict[str, float], pre_knn: tuple | None) -> bool:
-    """Block Early Exit on chemical-lookalike bottles, >=4% student hazard mass, or kNN conflict."""
-    if verdict is None or not getattr(verdict, "can_early_exit", False):
-        return False
-    if verdict.top_id in _EXIT_BLOCK_CATS:
-        return False
-    if sum(float(stu_probs.get(h, 0.0)) for h in HAZARD_IDS) >= 0.04:
-        return False
-    if pre_knn is not None:
-        knn_cat = str(pre_knn[0])
-        if knn_cat in HAZARD_IDS or knn_cat != verdict.top_id:
-            return False
-    return True
 
 
 async def _call_onnx(coro_fn, st, onnx_lock_fn, timeout: float, deadline: float | None):
@@ -58,19 +41,17 @@ async def _call_onnx(coro_fn, st, onnx_lock_fn, timeout: float, deadline: float 
 async def run_tier1_and_pre_knn(
     student,
     knn_bank,
-    conformal,
     data,
     st,
     onnx_lock_fn,
     timeout: float,
-    alt_shown: int = 2,
     deadline: float | None = None,
 ) -> Tier1Result:
-    """Run Tier-1 student, query Pre-Exit kNN index, and evaluate safe Conformal Early Exit."""
+    """Run Tier-1 student and query Pre-Exit kNN index."""
     stu_res, stu_subs, stu_probs, stu_emb = None, {}, {}, None
     t_stu = 0
     if student is None or not getattr(student, "ready", False):
-        return Tier1Result(stu_res, stu_subs, stu_probs, stu_emb, None, 0, None)
+        return Tier1Result(stu_res, stu_subs, stu_probs, stu_emb, None, 0)
 
     ts = time.perf_counter()
     use_emb = hasattr(student, "classify_with_emb")
@@ -92,26 +73,7 @@ async def run_tier1_and_pre_knn(
     ):
         pre_knn = knn_bank.query_student(stu_emb)
 
-    early_decision = None
-    if (
-        getattr(stu_res, "ok", False)
-        and stu_probs
-        and st.conformal_v1
-        and st.early_exit_enabled
-        and conformal is not None
-        and conformal.ready
-    ):
-        v = conformal.evaluate(stu_probs)
-        if should_early_exit(v, stu_probs, pre_knn):
-            ranked = sorted(stu_probs.items(), key=lambda kv: (-kv[1], kv[0]))
-            alts = [
-                (c, round(p, 4)) for c, p in ranked[1:] if p >= aggregator.ALT_MIN
-            ][:alt_shown]
-            early_decision = aggregator.Decision(
-                "ok", v.top_id, round(v.top_prob, 4), alts, "single_source", False, None
-            )
-
-    return Tier1Result(stu_res, stu_subs, stu_probs, stu_emb, pre_knn, t_stu, early_decision)
+    return Tier1Result(stu_res, stu_subs, stu_probs, stu_emb, pre_knn, t_stu)
 
 
 @dataclass
@@ -180,7 +142,9 @@ def fuse_tier4(
         if fused:
             return _finish(fused, fused, True)
 
-    v_uc, v_ul, vit_guard = preserve_vit_hazard(uc, ul, t1.stu_probs, zs_clip, zs_local, vit_probs)
+    v_uc, v_ul, vit_guard = preserve_vit_hazard(
+        uc, ul, t1.stu_probs, zs_clip, zs_local, vit_probs,
+    )
     if vit_guard:
         return _finish(v_uc, v_ul, False)
 

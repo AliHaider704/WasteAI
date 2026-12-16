@@ -14,7 +14,6 @@ from PIL import Image
 
 from app import catalog
 from app.config import get_settings
-from app.conformal import ConformalGate
 from app.imaging import PreparedImage
 from app.orchestrator import Orchestrator
 from app.sources.base import SourceResult
@@ -37,21 +36,6 @@ def _reset_settings():
 
 def _cats() -> list[str]:
     return sorted(catalog.by_id("en"))
-
-
-def _fake_calib(cats: list[str]) -> dict:
-    return {
-        "version": 1,
-        "categories": cats,
-        "quantiles": {
-            "q_medical": 0.945,
-            "q_hazard_other": 0.990,
-            "q_benign_class": 0.990,
-            "q_benign_group": 0.855,
-        },
-        "min_exit_prob": 0.55,
-        "min_exit_margin": 0.15,
-    }
 
 
 def _probs(cats: list[str], overrides: dict[str, float]) -> dict[str, float]:
@@ -217,53 +201,52 @@ def test_int8_packing_and_student_knn_gates(tmp_path):
 
 
 def test_pre_exit_knn_hazard_and_disagreement_overrides(monkeypatch):
-    monkeypatch.setenv("CONFORMAL_V1", "true")
-    monkeypatch.setenv("EARLY_EXIT_ENABLED", "true")
     monkeypatch.setenv("HIERARCHICAL_V1", "true")
     monkeypatch.setenv("KNN_ALPHA", "0.80")
     get_settings.cache_clear()
 
     cats = _cats()
-    gate = ConformalGate(data=_fake_calib(cats))
     bank = _dual_int8_bank()
     prep = PreparedImage(Image.new("RGB", (64, 64), (100, 120, 90)), "t")
 
-    # 1. Pre-Exit Hazard Override: student says cardboard 93%, Iraqi kNN says medical -> MUST NOT early exit!
+    # 1. Pre-Exit Hazard Override: student says cardboard 93%, Iraqi kNN says medical -> hazard=True
     e_med = np.zeros(16, dtype=np.float32)
     e_med[3] = 1.0
     c_src = _Tier4Src("clip", "cardboard", 0.65, e_med)
     l_src = _Tier4Src("local_onnx", "cardboard", 0.65, e_med)
     orch = Orchestrator(l_src, _Disabled(), _Disabled(), clip=c_src, knn_bank=bank,
-                        student=_StubStudentEmb(_probs(cats, {"cardboard": 0.93}), e_med), conformal=gate)
+                        student=_StubStudentEmb(_probs(cats, {"cardboard": 0.93}), e_med))
     out = asyncio.run(orch.run(prep, "en", "req-pre-haz"))
     assert c_src.calls == 1 and l_src.calls == 1
     assert out["category"]["id"] == "medical" and out["hazard"] is True
     assert set(orch.statuses()) == {"local_onnx", "azure", "reciclapi", "clip"}
 
-    # 2. Pre-Exit Disagreement Override: student says glass 92%, kNN says carton_beverage -> blocks Early Exit
+    # 2. Pre-Exit Disagreement Override: student says glass 92%, kNN says carton_beverage
     e_carton = np.zeros(16, dtype=np.float32)
     e_carton[1] = 1.0
     c2 = _Tier4Src("clip", "carton_beverage", 0.70, e_carton)
     l2 = _Tier4Src("local_onnx", "carton_beverage", 0.70, e_carton)
     orch2 = Orchestrator(l2, _Disabled(), _Disabled(), clip=c2, knn_bank=bank,
-                         student=_StubStudentEmb(_probs(cats, {"glass": 0.92}), e_carton), conformal=gate)
+                         student=_StubStudentEmb(_probs(cats, {"glass": 0.92}), e_carton))
     out2 = asyncio.run(orch2.run(prep, "en", "req-pre-dis"))
     assert c2.calls == 1 and l2.calls == 1 and out2["category"]["id"] == "carton_beverage"
 
-    # 3. Pre-Exit Confirmation: student says glass 92%, kNN agrees glass -> fast Early Exit (0 Tier-4 calls)
+    # 3. Full Tier-4 consensus when student + kNN + Tier-4 agree on glass
     e_glass = np.zeros(16, dtype=np.float32)
     e_glass[2] = 1.0
     c3 = _Tier4Src("clip", "glass", 0.9, e_glass)
     l3 = _Tier4Src("local_onnx", "glass", 0.9, e_glass)
     orch3 = Orchestrator(l3, _Disabled(), _Disabled(), clip=c3, knn_bank=bank,
-                         student=_StubStudentEmb(_probs(cats, {"glass": 0.92}), e_glass), conformal=gate)
+                         student=_StubStudentEmb(_probs(cats, {"glass": 0.92}), e_glass))
     out3 = asyncio.run(orch3.run(prep, "en", "req-pre-ok"))
-    assert c3.calls == 0 and l3.calls == 0 and out3["category"]["id"] == "glass"
+    assert c3.calls == 1 and l3.calls == 1 and out3["category"]["id"] == "glass"
 
     # 4. Graceful fallback when legacy student lacks classify_with_emb or knn_bank=None
+    c4 = _Tier4Src("clip", "glass", 0.9, e_glass)
+    l4 = _Tier4Src("local_onnx", "glass", 0.9, e_glass)
     orch4 = Orchestrator(
-        _Disabled(), _Disabled(), _Disabled(), knn_bank=None,
-        student=_StubStudentLegacy(_probs(cats, {"glass": 0.92})), conformal=gate,
+        l4, _Disabled(), _Disabled(), clip=c4, knn_bank=None,
+        student=_StubStudentLegacy(_probs(cats, {"glass": 0.92})),
     )
     out4 = asyncio.run(orch4.run(prep, "en", "req-legacy"))
     assert out4["status"] == "ok" and out4["category"]["id"] == "glass"
@@ -279,11 +262,4 @@ def test_select_tier1_winner_respects_arm64_caps():
     w = barm.select_tier1_winner(rows, max_p50_ms=420.0, max_delta_rss_mb=250.0)
     assert w is not None and w["name"] == "dinov3_convnext_small_256"
     assert barm.select_tier1_winner(rows, max_p50_ms=100.0, max_delta_rss_mb=250.0) is None
-    from types import SimpleNamespace
-
-    from app.gen2_router import should_early_exit
-
-    assert not should_early_exit(
-        SimpleNamespace(can_early_exit=True, top_id="glass"), {"glass": 0.74, "battery": 0.26}, None,
-    )
     assert importlib.util.find_spec("app.gen2_router") is not None

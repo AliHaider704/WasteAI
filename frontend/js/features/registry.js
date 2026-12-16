@@ -63,7 +63,7 @@ async function load(slug) {
       if (mod.styles) addStyles(typeof mod.styles === "string" ? mod.styles : slug);
       await loadNamespace(slug);
       const store = await getStore();
-      await mod.default({ slot, t, store, on, flags: state.flags, lang: getLang() });
+      await mod.default({ slot, t, store, on, flags: state.flags, lang: getLang });
       return true;
     } catch (err) {
       log("feature_load_failed", { level: "warning", detail: `${slug} ${err && err.message ? err.message : err}` });

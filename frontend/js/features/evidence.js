@@ -107,6 +107,7 @@ export default function init(ctx) {
 
     const catName = (id) => { const c = cats.find((x) => x.id === id); return c ? plain(c.name) : ""; };
     const srcLabel = (id) => sourceName(id) || id;
+    const lblFor = (r) => (r.label === r.cat && catName(r.cat)) || labelFor(r.label);
 
     const root = el("section", "f-evidence");
     root.tabIndex = -1;
@@ -153,7 +154,7 @@ export default function init(ctx) {
     const descFor = (r) => {
       const name = catName(r.cat) || r.cat;
       if (r.fallback) return t("f.evidence.list_group", { cat: name });
-      return `${srcLabel(r.src)}: ${t("f.evidence.list_item", { label: labelFor(r.label), cat: name })}`;
+      return `${srcLabel(r.src)}: ${t("f.evidence.list_item", { label: lblFor(r), cat: name })}`;
     };
 
     rows.forEach((r) => {
@@ -166,7 +167,7 @@ export default function init(ctx) {
         bdi.dir = "ltr";
         bdi.translate = false;
         bdi.textContent = srcLabel(r.src);
-        seen.append(bdi, document.createElement("br"), labelFor(r.label));
+        seen.append(bdi, document.createElement("br"), lblFor(r));
       }
       stackSeen.append(seen);
       nodes.add(seen);
@@ -218,7 +219,7 @@ export default function init(ctx) {
       if (r.fallback) {
         li.textContent = t("f.evidence.list_group", { cat: name });
       } else {
-        li.append(t("f.evidence.list_item", { label: labelFor(r.label), cat: name }));
+        li.append(t("f.evidence.list_item", { label: lblFor(r), cat: name }));
         const bdi = document.createElement("bdi");
         bdi.dir = "ltr";
         bdi.translate = false;

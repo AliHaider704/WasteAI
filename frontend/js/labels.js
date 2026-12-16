@@ -33,19 +33,19 @@ function isKnown(raw, lang) {
   return Object.prototype.hasOwnProperty.call(dict, key) && key[0] !== "_";
 }
 
-/** One tag as a node: name (raw tags in bdi), score, "used" marker; unmapped tags are dimmed. */
+/** One tag as a node: name (localized category or raw tag in bdi), score, "used" marker. */
 export function renderTag(item, lang = getLang(), catName = "") {
   const node = document.createElement("span");
   node.className = "why-tag" + (item.mapped === false ? " why-tag--unused" : "");
-  const name = document.createElement(isKnown(item.label, lang) ? "span" : "bdi");
+  const isCatId = Boolean(item.cat && item.label === item.cat && catName);
+  const name = document.createElement(isCatId || isKnown(item.label, lang) ? "span" : "bdi");
   if (name.tagName === "BDI") { name.dir = "ltr"; name.translate = false; }
-  name.textContent = labelFor(item.label, lang);
+  name.textContent = isCatId ? catName : labelFor(item.label, lang);
   node.append(name, ` ${Math.round((item.score || 0) * 100)}%`);
   if (item.mapped === true) {
     const used = document.createElement("span");
     used.className = "why-tag__used";
-    used.dataset.i18n = "why.used";
-    used.textContent = ` (${t("why.used")}${catName ? ": " + catName : ""})`;
+    used.textContent = ` (${t("why.used")}${!isCatId && catName ? ": " + catName : ""})`;
     node.append(used);
   } else if (item.mapped === false) {
     node.title = t("why.unused");

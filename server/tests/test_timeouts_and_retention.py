@@ -201,12 +201,12 @@ def test_gen2_router_propagates_deadline_timeout():
             await asyncio.sleep(0.5)
             return SimpleNamespace(ok=True, top=[]), {}, {}
 
-    st = SimpleNamespace(onnx_sequential=False, conformal_v1=False, early_exit_enabled=False)
+    st = SimpleNamespace(onnx_sequential=False)
 
     async def _run():
         with pytest.raises(TimeoutError):
             await gen2_router.run_tier1_and_pre_knn(
-                _SlowStudent(), None, None, b"x", st, orch_mod._onnx_lock,
+                _SlowStudent(), None, b"x", st, orch_mod._onnx_lock,
                 timeout=5.0, deadline=time.monotonic() + 0.04,
             )
 

@@ -2,7 +2,7 @@
 import { getCategories } from "../api.js";
 
 export const plain = (s) => String(s ?? "").replace(/<[^>]*>/g, "");
-export const lang = (ctx) => (typeof ctx.lang === "function" ? ctx.lang() : ctx.lang) || document.documentElement.lang || "en";
+export const lang = (ctx) => (typeof ctx.lang === "function" ? ctx.lang() : document.documentElement.lang || ctx.lang) || "en";
 export const slotEl = (ctx, n) => (typeof ctx.slot === "function" ? ctx.slot(n) : null) || document.getElementById("slot-" + n);
 
 const cache = {};

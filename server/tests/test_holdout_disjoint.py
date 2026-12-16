@@ -17,6 +17,7 @@ import build_holdout_v1 as bh  # noqa: E402
 
 WORKSPACE = Path(__file__).resolve().parents[3]
 HOLDOUT_PATH = WORKSPACE / "waste_context" / "eval_reports" / "eval_manifest_holdout_v1.json"
+HOLDOUT_V2_PATH = WORKSPACE / "waste_context" / "eval_reports" / "eval_manifest_holdout_v2.json"
 HAZARD_IDS = {"battery", "ewaste_small", "ewaste_large", "hazardous_chemical", "medical"}
 
 
@@ -82,3 +83,15 @@ def test_real_holdout_v1_frozen_and_disjoint():
     assert len(items) >= 300
     assert HAZARD_IDS <= {it["label"] for it in items}
     assert bh.verify_manifest_disjoint(HOLDOUT_PATH, HOLDOUT_PATH.parent, 6) == []
+
+
+def test_real_holdout_v2_frozen_and_disjoint():
+    if not HOLDOUT_V2_PATH.is_file():
+        pytest.skip("local waste_context holdout_v2 manifest not present in CI")
+    doc = json.loads(HOLDOUT_V2_PATH.read_text("utf-8"))
+    items = doc.get("items") or []
+    assert len(items) >= 400
+    assert doc.get("label_checked_pre_eval") is True
+    assert HAZARD_IDS <= {it["label"] for it in items}
+    extra = ("eval_manifest_holdout_v1.json", "eval_manifest_live100.json", "val_conformal_manifest.json")
+    assert bh.verify_manifest_disjoint(HOLDOUT_V2_PATH, HOLDOUT_V2_PATH.parent, 6, extra_splits=extra) == []

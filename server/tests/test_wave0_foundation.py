@@ -176,8 +176,16 @@ def test_eval_harness_metrics_and_gate(tmp_path):
     ]
     summary = eval_harness.summarize_metrics(rows)
     assert summary["hazard_recall"] == 1.0 and summary["strict_top1"] == 1.0
+    assert summary["benign_count"] == 1 and summary["benign_as_hazard_rate"] == 0.0
     ok, _ = eval_harness.evaluate_gate(summary, summary, max_ece=0.15)
     assert ok is True
     bad = {**summary, "hazard_recall": 0.5}
     ok_bad, _ = eval_harness.evaluate_gate(summary, bad)
     assert ok_bad is False
+    bad_fp = eval_harness.summarize_metrics(rows + [
+        {"label": "paper", "status": "uncertain", "category_id": None, "group": "",
+         "confidence": 0.4, "hazard": True, "elapsed_ms": 1000, "azure_called": False},
+    ])
+    assert bad_fp["benign_count"] == 2 and bad_fp["benign_as_hazard_rate"] == 0.5
+    ok_fp, _ = eval_harness.evaluate_gate(summary, bad_fp, max_benign_as_hazard=0.05)
+    assert ok_fp is False

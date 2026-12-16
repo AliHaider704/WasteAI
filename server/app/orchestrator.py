@@ -39,11 +39,11 @@ class AllSourcesFailed(Exception):
 class Orchestrator:
     def __init__(self, local, azure: VisionAzure, recicl: VisionReciclAPI,
                  clip=None, sup_head=None, knn_bank=None,
-                 student=None, conformal=None, wave4=None, meta_stacker=None,
+                 student=None, wave4=None, meta_stacker=None,
                  vit_t4=None) -> None:
         self.local, self.azure, self.recicl = local, azure, recicl
         self.sup_head, self.knn_bank = sup_head, knn_bank
-        self.student, self.conformal = student, conformal
+        self.student = student
         self.wave4, self.meta_stacker, self.vit_t4 = wave4, meta_stacker, vit_t4
         self.sources = []
         if local is not None:
@@ -107,17 +107,10 @@ class Orchestrator:
         local_obj, cats = getattr(self, "local", None), catalog.by_id(lang)
         student, vit_t4 = getattr(self, "student", None), getattr(self, "vit_t4", None)
         knn_bank, sup_head = getattr(self, "knn_bank", None), getattr(self, "sup_head", None)
-        conformal, wave4 = getattr(self, "conformal", None), getattr(self, "wave4", None)
-        meta_stacker = getattr(self, "meta_stacker", None)
+        wave4, meta_stacker = getattr(self, "wave4", None), getattr(self, "meta_stacker", None)
         t1 = await gen2_router.run_tier1_and_pre_knn(
-            student, knn_bank, conformal, data, st, _onnx_lock, TIMEOUT, ALT_SHOWN, deadline=deadline,
+            student, knn_bank, data, st, _onnx_lock, TIMEOUT, deadline=deadline,
         )
-        if t1.early_decision is not None:
-            ex_res = [("student", True, _pairs(response_builder.get_field(t1.stu_res, "top", [])))]
-            return response_builder.build_response(
-                t1.early_decision, ex_res, {"student": t1.t_stu},
-                {"student": t1.stu_subs}, cats, lang, request_id, t0, student,
-            )
         has_local = any(n in ("local_onnx", "clip") for n, _ in self.sources) or bool(t1.stu_probs)
         cascade_az = bool(st.azure_cascade_only) and has_local
         stage1 = [(n, s) for n, s in self.sources if not (cascade_az and n == "azure")]
@@ -190,7 +183,6 @@ def build_orchestrator() -> Orchestrator:
         sup_head=_build_opt("app.sources.vision_head", "VisionHead"),
         knn_bank=_build_opt("app.sources.knn_bank", "KnnBank"),
         student=_build_opt("app.sources.vision_student", "VisionStudent"),
-        conformal=_build_opt("app.conformal", "ConformalGate"),
         wave4=_build_opt("app.wave4", "Wave4Refiner"),
         meta_stacker=_build_opt("app.meta_stacker", "MetaStacker"),
         vit_t4=_build_opt("app.sources.vision_student", "VisionStudent", prefix="VIT_T4", name="vit_t4"),

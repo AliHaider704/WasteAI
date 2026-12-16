@@ -91,22 +91,12 @@ def test_meta_stacker_v8_vit_boost_and_hazard_veto():
     assert out_haz is not None and out_haz["medical"] >= 0.619
 
 
-def test_orchestrator_vit_t4_skips_early_exit_and_preserves_health_contract(monkeypatch):
+def test_orchestrator_vit_t4_runs_with_student_and_preserves_health_contract(monkeypatch):
     monkeypatch.setenv("HIERARCHICAL_V1", "true")
-    monkeypatch.setenv("CONFORMAL_V1", "true")
-    monkeypatch.setenv("EARLY_EXIT_ENABLED", "true")
     monkeypatch.setenv("ONNX_SEQUENTIAL", "false")
     get_settings.cache_clear()
 
-    class _Conformal:
-        ready = True
-
-        def evaluate(self, _probs):
-            return type("V", (), {
-                "can_early_exit": True, "top_id": "glass", "top_prob": 0.96, "margin": 0.90,
-            })()
-
-    class _StuEarly:
+    class _Stu:
         ready = True
         identity_labels = True
         health = {"status": "up"}
@@ -118,13 +108,19 @@ def test_orchestrator_vit_t4_skips_early_exit_and_preserves_health_contract(monk
         def selftest(self):
             return {"status": "up"}
 
+        def overrides_sup_head(self, _p):
+            return False
+
+        def blend(self, *_a, **_kw):
+            return None
+
     class _VitT4:
         ready = True
         calls = 0
 
         async def classify_full(self, _p):
             self.calls += 1
-            return type("R", (), {"ok": True})(), {}, {"carton_beverage": 0.92, "paper": 0.04}
+            return type("R", (), {"ok": True})(), {}, {"glass": 0.94, "plastic_pet": 0.04}
 
         def selftest(self):
             return {"status": "up", "latency_ms": 180}
@@ -143,37 +139,27 @@ def test_orchestrator_vit_t4_skips_early_exit_and_preserves_health_contract(monk
     vit = _VitT4()
     az = type("Az", (), {"enabled": False, "status": lambda self: "disabled"})()
     rec = type("Rec", (), {"enabled": False})()
-    orch_exit = Orchestrator(
+    orch = Orchestrator(
         _ClipSrc([("glass", 0.9)]), az, rec,
-        clip=_ClipSrc([("glass", 0.9)]), student=_StuEarly(),
-        conformal=_Conformal(), meta_stacker=_stacker_v8(), vit_t4=vit,
+        clip=_ClipSrc([("glass", 0.9)]), student=_Stu(),
+        meta_stacker=_stacker_v8(), vit_t4=vit,
     )
-    res_exit = asyncio.run(orch_exit.run(_prep(), "en", "req-early"))
-    assert res_exit["category"]["id"] == "glass" and vit.calls == 0
-    assert all(s["name"] != "vit_t4" for s in res_exit["sources"])
-    assert not any(r.startswith("vit_t4:") for r in res_exit["reason"])
+    res = asyncio.run(orch.run(_prep(), "en", "req-full"))
+    assert res["category"]["id"] == "glass" and vit.calls == 1
+    assert any(s["name"] == "vit_t4" for s in res["sources"])
+    assert any(r.startswith("vit_t4:") for r in res["reason"])
 
     # Frozen /api/v1/health keys untouched; vit_t4 surfaced only in deep()
-    assert set(orch_exit.statuses()) == {"local_onnx", "azure", "reciclapi", "clip"}
+    assert set(orch.statuses()) == {"local_onnx", "azure", "reciclapi", "clip"}
     az.deep_check = lambda: asyncio.sleep(0, result={"status": "disabled"})
-    deep_info = asyncio.run(orch_exit.deep())
+    deep_info = asyncio.run(orch.deep())
     assert deep_info["vit_t4"]["status"] == "up"
 
 
 def test_orchestrator_vit_t4_active_consensus_and_hazard_preservation(monkeypatch):
     monkeypatch.setenv("HIERARCHICAL_V1", "true")
-    monkeypatch.setenv("CONFORMAL_V1", "true")
-    monkeypatch.setenv("EARLY_EXIT_ENABLED", "true")
     monkeypatch.setenv("ONNX_SEQUENTIAL", "true")
     get_settings.cache_clear()
-
-    class _NoExit:
-        ready = True
-
-        def evaluate(self, _probs):
-            return type("V", (), {
-                "can_early_exit": False, "top_id": "paper", "top_prob": 0.45, "margin": 0.05,
-            })()
 
     class _Stu:
         ready = True
@@ -222,7 +208,7 @@ def test_orchestrator_vit_t4_active_consensus_and_hazard_preservation(monkeypatc
         _ClipSrc([("carton_beverage", 0.70), ("paper", 0.25)]), az, rec,
         clip=_ClipSrc([("carton_beverage", 0.65), ("paper", 0.30)]),
         student=_Stu({"paper": 0.50, "carton_beverage": 0.42}),
-        conformal=_NoExit(), meta_stacker=_stacker_v8(), vit_t4=vit_benign,
+        meta_stacker=_stacker_v8(), vit_t4=vit_benign,
     )
     res_ok = asyncio.run(orch_ok.run(_prep(), "en", "req-active-ok"))
     assert vit_benign.calls == 1
@@ -236,7 +222,7 @@ def test_orchestrator_vit_t4_active_consensus_and_hazard_preservation(monkeypatc
             _ClipSrc([("plastic_pet", 0.72), ("medical", 0.02)]), az, rec,
             clip=_ClipSrc([("plastic_pet", 0.72), ("medical", 0.02)]),
             student=_Stu({"plastic_pet": 0.80, "glass": 0.10, "medical": 0.02}),
-            conformal=_NoExit(), meta_stacker=_stacker_v8(), vit_t4=_VitT4(vit_haz),
+            meta_stacker=_stacker_v8(), vit_t4=_VitT4(vit_haz),
         )
         res_haz = asyncio.run(orch_haz.run(_prep(), "en", "req-vit-haz"))
         assert vit_haz["medical"] == 0.85 or res_haz["status"] == "uncertain"

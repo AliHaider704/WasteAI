@@ -25,8 +25,7 @@ sys.path.insert(0, str(SERVER_DIR))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import eval_harness as eh  # noqa: E402
-from app import aggregator, config, gen2_router  # noqa: E402
-from app.conformal import ConformalGate  # noqa: E402
+from app import aggregator, config  # noqa: E402
 from app.imaging import PreparedImage  # noqa: E402
 from app.meta_stacker import N_CTX, N_CTX_V1, N_FEAT, N_FEAT_V1, MetaStacker, build_features, preserve_vit_hazard  # noqa: E402
 from app.sources.knn_bank import KnnBank  # noqa: E402
@@ -238,7 +237,7 @@ def _load_or_build_vit_cache(
 
 def _eval_manifest(
     mname: str, cache, ocr_cache, cats: list[str], sup: VisionHead, knn: KnnBank,
-    stacker: MetaStacker, gate: ConformalGate, vit_mat: np.ndarray | None = None,
+    stacker: MetaStacker, vit_mat: np.ndarray | None = None,
     vit_ms: int = 0,
 ) -> dict:
     items = json.loads((REPORTS_DIR / mname).read_text("utf-8"))["items"]
@@ -251,7 +250,7 @@ def _eval_manifest(
     e1, z1, e2, z2 = cache[f"{pfx}_e1"], cache[f"{pfx}_z1"], cache[f"{pfx}_e2"], cache[f"{pfx}_z2"]
 
     rows_v6b, rows_v7 = [], []
-    exits = exit_haz_leaks = pre_hits = pre_blocks = ocr_hits = ocr_xgrp_fp = 0
+    pre_hits = ocr_hits = ocr_xgrp_fp = 0
     for i, item in enumerate(items):
         sp, zc, zl = _row_dict(stu_p[i], cats), _row_dict(z1[i], cats), _row_dict(z2[i], cats)
         t4_knn = knn.query(e1[i], e2[i])
@@ -275,7 +274,7 @@ def _eval_manifest(
             uc6, ul6 = st6
         rows_v6b.append(_row_record(item, aggregator.decide({"clip": uc6, "local_onnx": ul6}), 1820))
 
-        # v7 Conformal Early Exit + MetaStacker + OCR
+        # MetaStacker + OCR + ViT-tiny Tier 4
         ocr_d = _row_dict(ocr_mat[i], cats) if ocr_mat is not None else {}
         if ocr_d:
             ocr_hits += 1
@@ -283,23 +282,6 @@ def _eval_manifest(
             _, exp_grp = eh._expected_sets(item["label"], item)
             if aggregator.GROUP_OF.get(op) not in exp_grp:
                 ocr_xgrp_fp += 1
-
-        verdict = gate.evaluate(sp)
-        if verdict.can_early_exit and not gen2_router.should_early_exit(verdict, sp, pre_knn):
-            pre_blocks += 1
-        if gen2_router.should_early_exit(verdict, sp, pre_knn):
-            exits += 1
-            exp_ids, _ = eh._expected_sets(item["label"], item)
-            if exp_ids & aggregator.HAZARD_IDS:
-                exit_haz_leaks += 1
-            rows_v7.append({
-                "label": item["label"], "expected_ids": item.get("expected_ids"),
-                "status": "ok", "category_id": verdict.top_id,
-                "group": aggregator.GROUP_OF.get(verdict.top_id, ""),
-                "confidence": round(verdict.top_prob, 2), "hazard": False,
-                "elapsed_ms": 416, "azure_called": False,
-            })
-            continue
 
         ak = t4_knn if t4_knn is not None else pre_knn
         sv7 = knn.overrides_sup_head(ak) or VisionStudent.overrides_sup_head(sp)
@@ -330,10 +312,7 @@ def _eval_manifest(
         med = sm["per_class"].get("medical", {})
         if med.get("total"):
             sm["medical_recall"] = round(med["strict_ok"] / med["total"], 4)
-    s7["early_exit_rate"] = round(exits / max(1, len(items)), 4)
-    s7["early_exit_hazard_leaks"] = exit_haz_leaks
     s7["pre_hits"] = pre_hits
-    s7["pre_blocks"] = pre_blocks
     s7["ocr_hits"] = ocr_hits
     s7["ocr_hit_rate"] = round(ocr_hits / max(1, len(items)), 4)
     s7["ocr_xgrp_fp"] = ocr_xgrp_fp
@@ -351,7 +330,6 @@ def main() -> int:
     ap.add_argument("--vit-tta", action="store_true")
     ap.add_argument("--vit-cache", type=Path, default=DEFAULT_VIT_CACHE)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--calib", type=Path, default=SERVER_DIR / "data" / "conformal_calib.json")
     ap.add_argument("--ablation-out", type=Path, default=REPORTS_DIR / "eval_gen2_w3_ablation.json")
     args = ap.parse_args()
 
@@ -372,8 +350,6 @@ def main() -> int:
     sup.load()
     knn = KnnBank(SERVER_DIR / "data" / "local_bank.npz")
     knn.load()
-    gate = ConformalGate(args.calib)
-    gate.load()
 
     fitted = _fit_stacker_model(emb, ocr, cats, sup, knn, vs_vit=vs_vit)
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -404,14 +380,13 @@ def main() -> int:
             "nll": fitted["cv_nll"],
             "ece": fitted["cv_ece"],
         },
-        "conformal_quantiles": json.loads(args.calib.read_text("utf-8"))["quantiles"],
         "datasets": {},
     }
     tot_hits = tot_fp = tot_n = 0
     for mname in manifests:
         vm = vit_c[f"{mname.replace('.json', '')}_{vkey}"] if vit_c is not None else None
         vms = (390 if args.vit_tta else 195) if vit_c is not None else 0
-        res = _eval_manifest(mname, emb, ocr, cats, sup, knn, stacker, gate, vit_mat=vm, vit_ms=vms)
+        res = _eval_manifest(mname, emb, ocr, cats, sup, knn, stacker, vit_mat=vm, vit_ms=vms)
         rep["datasets"][mname] = res
         s6, s7 = res["gen2_v6b_static"], res["gen2_v7_stacker_ocr"]
         tot_hits += s7["ocr_hits"]
@@ -421,7 +396,6 @@ def main() -> int:
             f"{mname}: v6b={s6['strict_top1']:.4f} -> {'v8' if vit_c else 'v7'}={s7['strict_top1']:.4f} "
             f"broad={s7['broad_group_acc']:.4f} haz={s7['hazard_recall']:.4f} "
             f"safe_ok={s7['hazard_as_safe_ok_rate']:.4f} ece={s7['ece_10bin']:.4f} "
-            f"exit={s7['early_exit_rate']:.1%} leak={s7['early_exit_hazard_leaks']} "
             f"ocr={s7['ocr_hits']}/{s7['count']} fp={s7['ocr_xgrp_fp']}"
         )
     rep["ocr_totals"] = {

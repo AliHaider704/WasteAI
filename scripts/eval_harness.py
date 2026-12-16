@@ -100,6 +100,7 @@ def summarize_metrics(rows: list[dict]) -> dict:
     strict_ok = broad_ok = non_trash_n = non_trash_ok = 0
     uncertain_n = conf_wrong_n = azure_n = 0
     haz_n = haz_recalled = haz_safe_ok = 0
+    benign_n = benign_as_haz = 0
     confs: list[float] = []
     hits: list[int] = []
     lats: list[int] = []
@@ -148,6 +149,10 @@ def summarize_metrics(rows: list[dict]) -> dict:
                 haz_recalled += 1
             if status == "ok" and not haz_pred and cat not in HAZARD_IDS:
                 haz_safe_ok += 1
+        else:
+            benign_n += 1
+            if haz_pred or (status == "ok" and cat in HAZARD_IDS):
+                benign_as_haz += 1
 
     lats_sorted = sorted(lats)
     p50 = lats_sorted[len(lats_sorted) // 2] if lats_sorted else 0
@@ -160,6 +165,8 @@ def summarize_metrics(rows: list[dict]) -> dict:
         "hazard_count": haz_n,
         "hazard_recall": round(haz_recalled / haz_n, 4) if haz_n else 1.0,
         "hazard_as_safe_ok_rate": round(haz_safe_ok / haz_n, 4) if haz_n else 0.0,
+        "benign_count": benign_n,
+        "benign_as_hazard_rate": round(benign_as_haz / benign_n, 4) if benign_n else 0.0,
         "uncertain_rate": round(uncertain_n / n, 4),
         "confident_wrong_rate": round(conf_wrong_n / n, 4),
         "ece_10bin": compute_ece(confs, hits),
@@ -176,6 +183,7 @@ def evaluate_gate(
     min_top1_delta: float = 0.0,
     min_hazard_recall: float = 0.95,
     max_hazard_safe_ok: float = 0.02,
+    max_benign_as_hazard: float = 0.05,
     max_p95_ms: int = 2200,
     max_ece: float = 0.06,
 ) -> tuple[bool, list[str]]:
@@ -188,6 +196,9 @@ def evaluate_gate(
         hso = candidate["hazard_as_safe_ok_rate"]
         checks.append(("hazard_recall", hr >= min_hazard_recall, f"{hr:.4f} >= {min_hazard_recall:.4f}"))
         checks.append(("hazard_safe_ok", hso <= max_hazard_safe_ok, f"{hso:.4f} <= {max_hazard_safe_ok:.4f}"))
+    if candidate.get("benign_count", 0) > 0:
+        bah = candidate["benign_as_hazard_rate"]
+        checks.append(("benign_as_hazard", bah <= max_benign_as_hazard, f"{bah:.4f} <= {max_benign_as_hazard:.4f}"))
     p95 = candidate.get("latency_p95_ms", 0)
     checks.append(("latency_p95_ms", p95 <= max_p95_ms, f"{p95} <= {max_p95_ms}"))
     ece = candidate.get("ece_10bin", 0.0)
@@ -270,7 +281,7 @@ def cmd_gate(args: argparse.Namespace) -> int:
     cand = json.loads(args.candidate.read_text(encoding="utf-8"))["summary"]
     ok, lines = evaluate_gate(
         base, cand, args.min_top1_delta, args.min_hazard_recall,
-        args.max_hazard_safe_ok, args.max_p95_ms, args.max_ece,
+        args.max_hazard_safe_ok, args.max_benign_as_hazard, args.max_p95_ms, args.max_ece,
     )
     print("\n".join(lines))
     return 0 if ok else 1
@@ -300,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     p_gate.add_argument("--min-top1-delta", type=float, default=0.0)
     p_gate.add_argument("--min-hazard-recall", type=float, default=0.95)
     p_gate.add_argument("--max-hazard-safe-ok", type=float, default=0.02)
+    p_gate.add_argument("--max-benign-as-hazard", type=float, default=0.05)
     p_gate.add_argument("--max-p95-ms", type=int, default=2200)
     p_gate.add_argument("--max-ece", type=float, default=0.06)
 
