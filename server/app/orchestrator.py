@@ -127,22 +127,23 @@ class Orchestrator:
         )
         usable = {n: s for n, ok, p in results if ok and (s := _score(p, n, local_obj))}
         (
-            results, local_obj, zs_clip, zs_local, knn_match, sup_probs, vit_probs, t4_disagree,
+            results, local_obj, zs_clip, zs_local, knn_match, sup_probs, vit_probs, t4_dis, veto_id,
         ) = await gen2_router.resolve_tier4_stage(
             vit_t4, usable, embeddings, t1, results, timings, sublabels, data, student,
             sup_head, knn_bank, meta_stacker, st, _onnx_lock, TIMEOUT, local_obj, _pairs, deadline,
         )
-        first = response_builder.decide_if_usable(usable, results, local_obj)
+        veto_ref = [veto_id]
+        first = response_builder.decide_if_usable(usable, results, local_obj, t4_dis, veto_ref[0])
         if await gen2_router.apply_wave4_refinement(
-            wave4, first, t4_disagree, data, usable, zs_clip, zs_local, student, knn_match,
-            sup_probs, t1.stu_probs, vit_probs, meta_stacker, st, _onnx_lock, deadline=deadline,
+            wave4, first, t4_dis, data, usable, zs_clip, zs_local, student, knn_match,
+            sup_probs, t1.stu_probs, vit_probs, meta_stacker, st, _onnx_lock, deadline, veto_ref,
         ):
-            first = response_builder.decide_if_usable(usable, results, local_obj)
+            first = response_builder.decide_if_usable(usable, results, local_obj, t4_dis, veto_ref[0])
         if await source_runner.run_deferred_azure(
             deferred_az, first, data, timings, sublabels, usable, results, local_obj,
             _score, TIMEOUT, deadline,
         ):
-            first = response_builder.decide_if_usable(usable, results, local_obj)
+            first = response_builder.decide_if_usable(usable, results, local_obj, t4_dis, veto_ref[0])
         if not any(ok for _, ok, _ in results):
             raise AllSourcesFailed
         if len(stage1) > 1 and sum(ok for _, ok, _ in results) == 1:
@@ -153,7 +154,7 @@ class Orchestrator:
                 data, usable, zs_clip or {}, zs_local or {}, first, st.modal_alpha, deadline=deadline,
             )
         return response_builder.finalize_decision(
-            usable, results, timings, sublabels, cats, lang, request_id, t0, local_obj,
+            usable, results, timings, sublabels, cats, lang, request_id, t0, local_obj, t4_dis, veto_ref[0],
         )
 
 

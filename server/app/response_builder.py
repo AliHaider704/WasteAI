@@ -173,13 +173,23 @@ def build_response(d, results, timings: dict, sublabels: dict, cats: dict,
     return out
 
 
-def decide_if_usable(usable: dict, results: list, local_obj=None):
+def decide_if_usable(
+    usable: dict, results: list, local_obj=None,
+    raw_disagree: bool = False, hazard_veto_id: str | None = None,
+):
     """Run aggregator decision when at least one usable category distribution exists."""
-    return aggregator.decide(usable, strengths(results, usable, local_obj)) if usable else None
+    return (
+        aggregator.decide(
+            usable, strengths(results, usable, local_obj),
+            raw_disagree=raw_disagree, hazard_veto_id=hazard_veto_id,
+        )
+        if usable else None
+    )
 
 
 def finalize_decision(usable: dict, results: list, timings: dict, sublabels: dict,
-                      cats: dict, lang: str, request_id: str, t0: float, local_obj) -> dict:
+                      cats: dict, lang: str, request_id: str, t0: float, local_obj,
+                      raw_disagree: bool = False, hazard_veto_id: str | None = None) -> dict:
     """Compute final aggregator decision + label evidence and return contract response."""
     if not usable:
         return {
@@ -188,7 +198,10 @@ def finalize_decision(usable: dict, results: list, timings: dict, sublabels: dic
             "sources": source_items(results, timings, local_obj),
             "elapsed_ms": int((time.perf_counter() - t0) * 1000),
         }
-    d = aggregator.decide(usable, strengths(results, usable, local_obj))
+    d = aggregator.decide(
+        usable, strengths(results, usable, local_obj),
+        raw_disagree=raw_disagree, hazard_veto_id=hazard_veto_id,
+    )
     winner = d.category_id or (d.alternatives[0][0] if d.alternatives else None)
     masses = {
         n: mapper_v2.map_labels_v2(p) for n, ok, p in results

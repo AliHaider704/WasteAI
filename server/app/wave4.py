@@ -82,6 +82,7 @@ class Wave4Refiner:
         ocr_alpha: float,
         ocr_out: dict[str, float] | None = None,
         deadline: float | None = None,
+        ocr_only: bool = False,
     ) -> bool:
         """Run conditional cropper and OCR under ONNX lock on uncertain/disagreed Tier-4 items."""
         if "clip" not in usable or "local_onnx" not in usable:
@@ -92,7 +93,7 @@ class Wave4Refiner:
         last_ocr: dict[str, float] = {}
         close_crop = True
         try:
-            if self.cropper is not None and getattr(self.cropper, "ready", False):
+            if not ocr_only and self.cropper is not None and getattr(self.cropper, "ready", False):
                 cropped = await self._run_locked(
                     lambda: asyncio.to_thread(self.cropper.detect_and_crop, data),
                     onnx_lock_fn, sequential, deadline,
@@ -123,9 +124,11 @@ class Wave4Refiner:
                         onnx_lock_fn, sequential, deadline,
                     )
                 if ocr_probs:
-                    blended = _blend_probs(usable, ocr_probs, zs_clip, zs_local, ocr_alpha)
                     ocr_haz = any(float(ocr_probs.get(h, 0.0)) >= 0.50 for h in HAZARD_IDS)
-                    if blended or ocr_haz:
+                    blended = False if (ocr_only and not ocr_haz) else _blend_probs(
+                        usable, ocr_probs, zs_clip, zs_local, ocr_alpha,
+                    )
+                    if blended or any(float(ocr_probs.get(h, 0.0)) > 0.0 for h in HAZARD_IDS):
                         last_ocr = ocr_probs
                     if blended:
                         changed = True

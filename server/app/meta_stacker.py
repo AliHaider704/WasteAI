@@ -181,24 +181,63 @@ def preserve_vit_hazard(
     zs_clip: dict[str, float],
     zs_local: dict[str, float],
     vit_probs: dict[str, float] | None,
+    haz_sum_min: float = 0.22,
 ) -> tuple[dict[str, float], dict[str, float], bool]:
-    """Preserve ViT Tier-4 hazard peaks on fallback when MetaStacker abstains or is off."""
+    """Preserve any Tier-4 (SigLIP2/MobileCLIP2/ViT) hazard peak or summed mass on fallback."""
     vit_d = vit_probs or {}
-    vit_haz = max((float(vit_d.get(h, 0.0)) for h in HAZARD_IDS), default=0.0)
+    t4_peaks = [
+        max(float(zs_clip.get(h, 0.0)), float(zs_local.get(h, 0.0)), float(vit_d.get(h, 0.0)))
+        for h in HAZARD_IDS
+    ]
+    t4_haz = max(t4_peaks, default=0.0)
     top_stu = max(stu_probs.items(), key=lambda kv: (kv[1], kv[0]))[0] if stu_probs else ""
-    if not vit_d or not (vit_haz >= OOD_HAZARD_MIN or (top_stu not in HAZARD_IDS and vit_haz >= 0.12)):
+    alert = (
+        t4_haz >= OOD_HAZARD_MIN
+        or (top_stu not in HAZARD_IDS and t4_haz >= 0.12)
+        or sum(t4_peaks) >= haz_sum_min
+    )
+    if not alert:
         return uc, ul, False
-    cats = tuple(sorted(set(uc) | set(ul) | set(vit_d) | HAZARD_IDS))
+    cats = tuple(sorted(set(uc) | set(ul) | set(zs_clip) | set(zs_local) | set(vit_d) | HAZARD_IDS))
     out: list[dict[str, float]] = []
     for cur in (uc, ul):
         mix = np.array(
-            [0.5 * float(cur.get(c, 0.0)) + 0.5 * float(vit_d.get(c, 0.0)) for c in cats],
+            [
+                0.34 * float(cur.get(c, 0.0))
+                + 0.22 * float(zs_clip.get(c, 0.0))
+                + 0.22 * float(zs_local.get(c, 0.0))
+                + 0.22 * float(vit_d.get(c, 0.0))
+                for c in cats
+            ],
             dtype=np.float64,
         )
         mix /= float(mix.sum()) or 1.0
         safe = apply_hazard_veto(mix, cats, stu_probs, zs_clip, zs_local, {}, {}, vit_d)
         out.append({c: float(safe[i]) for i, c in enumerate(cats) if safe[i] > 1e-4})
     return out[0], out[1], True
+
+
+def hazard_veto_signal(
+    voices: list[dict[str, float] | None] | tuple[dict[str, float] | None, ...],
+    peak_min: float,
+    sum_min: float,
+) -> str | None:
+    """Return strongest hazard ID if any voice's peak or summed hazard mass reaches veto floor."""
+    best_id: str | None = None
+    best_peak = 0.0
+    triggered = False
+    for vx in voices:
+        if not vx:
+            continue
+        if sum(float(vx.get(h, 0.0)) for h in HAZARD_IDS) >= sum_min:
+            triggered = True
+        for h in sorted(HAZARD_IDS):
+            val = float(vx.get(h, 0.0))
+            if val >= peak_min:
+                triggered = True
+            if val > best_peak:
+                best_peak, best_id = val, h
+    return best_id if triggered else None
 
 
 class MetaStacker:

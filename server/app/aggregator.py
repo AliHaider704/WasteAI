@@ -139,7 +139,9 @@ def agreement_of(scores: dict[str, dict[str, float]]) -> str:
 
 
 def decide(scores: dict[str, dict[str, float]],
-           strengths: dict[str, float] | None = None) -> Decision:
+           strengths: dict[str, float] | None = None,
+           raw_disagree: bool = False,
+           hazard_veto_id: str | None = None) -> Decision:
     """scores: {source_name: {category_id: score}} for sources that returned ok.
 
     strengths (optional, A37): {source: evidence strength 0..1}, used only by WEIGHT_MODE=reliability.
@@ -151,8 +153,13 @@ def decide(scores: dict[str, dict[str, float]],
 
     st = get_settings()
     scores = weighting.cloud_override(scores, strengths)
-    cal_t = st.agg_temperature if st.agg_temperature != 1.0 else TEMPERATURE
-    combined = calibrate(combine(scores, strengths), cal_t)
+    raw_comb = combine(scores, strengths)
+    raw_top = _top_id(raw_comb)
+    apply_dis = raw_disagree and (raw_top not in HAZARD_IDS)
+    cal_t = st.disagree_temperature if apply_dis else (
+        st.agg_temperature if st.agg_temperature != 1.0 else TEMPERATURE
+    )
+    combined = calibrate(raw_comb, cal_t)
     ranked = sorted(combined.items(), key=lambda kv: (-kv[1], kv[0]))
     top_id, top_score = ranked[0]
     agreement = agreement_of(scores)
@@ -174,7 +181,7 @@ def decide(scores: dict[str, dict[str, float]],
         for cid in hierarchy.isolated_hazards(scores, strengths, HAZARD_IDS):
             if cid not in single_hazards:
                 single_hazards.append(cid)
-    hazard_id = hazards[0][0] if hazards else (single_hazards[0] if single_hazards else None)
+    hazard_id = hazards[0][0] if hazards else (single_hazards[0] if single_hazards else hazard_veto_id)
     dissent_hazard = next((c for c in single_hazards if c != top_id), None)
     safe_agreement = (hazard_id is None or hazard_id == top_id) and dissent_hazard is None
     if agreement == "partial" and len(scores) >= 3:
@@ -183,7 +190,8 @@ def decide(scores: dict[str, dict[str, float]],
         if not same_group and tops.count(top_id) * 2 <= len(tops):
             agreement = "none"
     if agreement == "full":
-        need = st.ok_full_min if (safe_agreement and not pol) else ok_min
+        base_need = st.ok_partial_min if apply_dis else st.ok_full_min
+        need = base_need if (safe_agreement and not pol) else ok_min
         ok = top_score >= need
     elif agreement == "partial":
         need = st.ok_partial_min if (safe_agreement and not pol) else ok_min
@@ -236,7 +244,7 @@ def decide(scores: dict[str, dict[str, float]],
     else:
         alts = ranked[:2]
         if hazard_id and hazard_id not in [a[0] for a in alts]:
-            alts = [alts[0], (hazard_id, combined[hazard_id])]
+            alts = [alts[0], (hazard_id, combined.get(hazard_id, 0.0))]
     return Decision(
         status="ok" if ok else "uncertain",
         category_id=top_id if ok else None,

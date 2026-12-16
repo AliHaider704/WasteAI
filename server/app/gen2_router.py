@@ -7,8 +7,12 @@ from dataclasses import dataclass
 
 from app import aggregator, concurrency
 from app.aggregator import HAZARD_IDS
-from app.meta_stacker import preserve_vit_hazard
-from app.sources.vision_head import OOD_HAZARD_MIN
+from app.meta_stacker import hazard_veto_signal, preserve_vit_hazard
+
+_EXIT_BLOCK_CATS = frozenset({
+    "plastic_hdpe", "plastic_unknown", "plastic_pet", "plastic_pp", "plastic_other",
+})
+_CONTAINER_OCR_CATS = _EXIT_BLOCK_CATS | {"glass"}
 
 
 @dataclass
@@ -23,10 +27,12 @@ class Tier1Result:
 
 
 def should_early_exit(verdict, stu_probs: dict[str, float], pre_knn: tuple | None) -> bool:
-    """Block Early Exit if Pre-Exit Iraqi/local kNN indicates a hazard or disagrees."""
+    """Block Early Exit on chemical-lookalike bottles, >=4% student hazard mass, or kNN conflict."""
     if verdict is None or not getattr(verdict, "can_early_exit", False):
         return False
-    if any(float(stu_probs.get(h, 0.0)) >= OOD_HAZARD_MIN for h in HAZARD_IDS):
+    if verdict.top_id in _EXIT_BLOCK_CATS:
+        return False
+    if sum(float(stu_probs.get(h, 0.0)) for h in HAZARD_IDS) >= 0.04:
         return False
     if pre_knn is not None:
         knn_cat = str(pre_knn[0])
@@ -116,6 +122,7 @@ class Tier4Fusion:
     sup_probs: dict[str, float] | None
     disagree: bool
     used_stacker: bool
+    hazard_veto_id: str | None = None
 
 
 def fuse_tier4(
@@ -147,28 +154,35 @@ def fuse_tier4(
         if sb is not None:
             sup_probs = sb[0]
 
-    tops = {
-        max(d.items(), key=lambda kv: (kv[1], kv[0]))[0]
-        for d in (t1.stu_probs, zs_clip, zs_local, vit_probs or {}) if d
-    }
-    vit_haz = max((float((vit_probs or {}).get(h, 0.0)) for h in HAZARD_IDS), default=0.0)
-    disagree = len(tops) > 1 or vit_haz >= 0.12
+    def _top(d: dict[str, float] | None) -> str | None:
+        return max(d.items(), key=lambda kv: (kv[1], kv[0]))[0] if d else None
 
-    if (
-        meta_stacker is not None
-        and getattr(meta_stacker, "ready", False)
-        and t1.stu_probs
-    ):
+    t4_tops = {c for c in (_top(zs_clip), _top(zs_local), _top(vit_probs)) if c}
+    vit_haz = max((float((vit_probs or {}).get(h, 0.0)) for h in HAZARD_IDS), default=0.0)
+    t4_disagree = len(t4_tops) > 1 or vit_haz >= 0.12
+
+    knn_p = active_knn[1] if active_knn and len(active_knn) >= 2 and isinstance(active_knn[1], dict) else None
+
+    def _finish(c_p: dict[str, float], l_p: dict[str, float], used_s: bool) -> Tier4Fusion:
+        veto_id = hazard_veto_signal(
+            (t1.stu_probs, zs_clip, zs_local, vit_probs, knn_p, c_p, l_p),
+            st.haz_peak_veto, st.haz_sum_veto,
+        )
+        return Tier4Fusion(
+            c_p, l_p, active_knn if used_s else knn_match, sup_probs,
+            t4_disagree or bool(veto_id), used_s, veto_id,
+        )
+
+    if meta_stacker is not None and getattr(meta_stacker, "ready", False) and t1.stu_probs:
         fused = meta_stacker.fuse(
-            t1.stu_probs, zs_clip, zs_local,
-            sup_probs=sup_probs, knn_match=active_knn, vit_probs=vit_probs,
+            t1.stu_probs, zs_clip, zs_local, sup_probs=sup_probs, knn_match=active_knn, vit_probs=vit_probs,
         )
         if fused:
-            return Tier4Fusion(fused, fused, active_knn, sup_probs, disagree, True)
+            return _finish(fused, fused, True)
 
     v_uc, v_ul, vit_guard = preserve_vit_hazard(uc, ul, t1.stu_probs, zs_clip, zs_local, vit_probs)
     if vit_guard:
-        return Tier4Fusion(v_uc, v_ul, knn_match, sup_probs, True, False)
+        return _finish(v_uc, v_ul, False)
 
     if sup_head is not None and getattr(sup_head, "ready", False) and not sup_veto:
         uc, ul = sup_head.blend(e_c, e_l, uc, ul, st.sup_head_alpha) or (uc, ul)
@@ -176,10 +190,9 @@ def fuse_tier4(
         uc, ul = knn_bank.blend(knn_match, uc, ul, zs_clip, zs_local, st.knn_alpha) or (uc, ul)
     if t1.stu_probs and student is not None:
         uc, ul = student.blend(
-            t1.stu_probs, uc, ul, zs_clip, zs_local, st.student_tier4_alpha,
-            has_knn=knn_match is not None,
+            t1.stu_probs, uc, ul, zs_clip, zs_local, st.student_tier4_alpha, has_knn=knn_match is not None,
         ) or (uc, ul)
-    return Tier4Fusion(uc, ul, knn_match, sup_probs, disagree, False)
+    return _finish(uc, ul, False)
 
 
 async def run_vit_tier4(
@@ -258,35 +271,32 @@ def apply_student_fallback(
 
 
 async def apply_wave4_refinement(
-    wave4,
-    first,
-    t4_disagree: bool,
-    data,
-    usable: dict[str, dict[str, float]],
-    zs_clip: dict[str, float] | None,
-    zs_local: dict[str, float] | None,
-    student,
-    knn_match,
-    sup_probs: dict[str, float] | None,
-    stu_probs: dict[str, float],
-    vit_probs: dict[str, float],
-    meta_stacker,
-    st,
-    onnx_lock_fn,
-    deadline: float | None = None,
+    wave4, first, t4_disagree: bool, data, usable: dict[str, dict[str, float]],
+    zs_clip: dict[str, float] | None, zs_local: dict[str, float] | None, student,
+    knn_match, sup_probs: dict[str, float] | None, stu_probs: dict[str, float],
+    vit_probs: dict[str, float], meta_stacker, st, onnx_lock_fn,
+    deadline: float | None = None, veto_out: list[str | None] | None = None,
 ) -> bool:
-    """Run conditional Wave-4 crop/OCR refinement and guarded MetaStacker re-fusion."""
+    """Run conditional Wave-4 crop/OCR (or container OCR-only) and guarded MetaStacker re-fusion."""
+    cont_ocr = (
+        first is not None and first.status == "ok" and first.agreement == "full"
+        and first.category_id in _CONTAINER_OCR_CATS
+    )
     need_w4 = first is None or first.status != "ok" or first.agreement != "full" or (
         t4_disagree and first.confidence < 0.72
     )
-    if wave4 is None or not need_w4:
+    if wave4 is None or not (need_w4 or cont_ocr):
         return False
     ocr_out: dict[str, float] = {}
     ok_w4 = await wave4.refine_local(
-        data, usable, zs_clip or {}, zs_local or {}, student,
-        knn_match is not None, onnx_lock_fn, st.onnx_sequential, st.crop_alpha, st.ocr_alpha,
-        ocr_out=ocr_out, deadline=deadline,
+        data, usable, zs_clip or {}, zs_local or {}, student, knn_match is not None,
+        onnx_lock_fn, st.onnx_sequential, st.crop_alpha, st.ocr_alpha,
+        ocr_out=ocr_out, deadline=deadline, ocr_only=(not need_w4 and cont_ocr),
     )
+    if ocr_out and veto_out is not None and not veto_out[0]:
+        veto_out[0] = hazard_veto_signal((ocr_out,), st.haz_peak_veto, st.haz_sum_veto)
+        if veto_out[0]:
+            ok_w4 = True
     if (ocr_out and meta_stacker is not None and getattr(meta_stacker, "ready", False)
             and zs_clip and zs_local and stu_probs):
         refused = meta_stacker.fuse(
@@ -305,25 +315,11 @@ async def apply_wave4_refinement(
 
 
 async def resolve_tier4_stage(
-    vit_t4,
-    usable: dict[str, dict[str, float]],
-    embeddings: dict[str, object],
-    t1: Tier1Result,
-    results: list,
-    timings: dict[str, int],
-    sublabels: dict[str, dict],
-    data,
-    student,
-    sup_head,
-    knn_bank,
-    meta_stacker,
-    st,
-    onnx_lock_fn,
-    timeout: float,
-    local_obj,
-    pairs_fn,
-    deadline: float | None = None,
-) -> tuple[list, object, dict | None, dict | None, object, dict | None, dict[str, float], bool]:
+    vit_t4, usable: dict[str, dict[str, float]], embeddings: dict[str, object],
+    t1: Tier1Result, results: list, timings: dict[str, int], sublabels: dict[str, dict],
+    data, student, sup_head, knn_bank, meta_stacker, st, onnx_lock_fn,
+    timeout: float, local_obj, pairs_fn, deadline: float | None = None,
+) -> tuple[list, object, dict | None, dict | None, object, dict | None, dict[str, float], bool, str | None]:
     """Run Tier-4 ViT + fusion/MetaStacker or fallback to student `local_onnx` scores."""
     zs_clip, zs_local = usable.get("clip"), usable.get("local_onnx")
     if zs_clip and zs_local:
@@ -339,11 +335,14 @@ async def resolve_tier4_stage(
             student, vit_res, vit_subs, vit_probs, t_vit, pairs_fn,
         )
         return (
-            results, local_obj, zs_clip, zs_local,
-            fused.knn_match, fused.sup_probs, vit_probs, fused.disagree,
+            results, local_obj, zs_clip, zs_local, fused.knn_match, fused.sup_probs,
+            vit_probs, fused.disagree, fused.hazard_veto_id,
         )
     results, local_obj = apply_student_fallback(
         usable, results, timings, sublabels, t1, student, local_obj, pairs_fn)
-    return results, local_obj, zs_clip, zs_local, None, None, {}, False
+    knn_p = t1.pre_knn[1] if isinstance(t1.pre_knn, tuple) and len(t1.pre_knn) > 1 else None
+    voices = (t1.stu_probs, zs_clip, zs_local, knn_p if isinstance(knn_p, dict) else None)
+    fb_veto = hazard_veto_signal(voices, st.haz_peak_veto, st.haz_sum_veto)
+    return results, local_obj, zs_clip, zs_local, None, None, {}, False, fb_veto
 
 

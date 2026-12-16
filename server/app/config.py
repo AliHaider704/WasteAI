@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     sup_head_enabled: bool = False
     sup_head_alpha: float = Field(0.85, ge=0, le=1)
     agg_temperature: float = Field(1.0, gt=0, le=10)
+    disagree_temperature: float = Field(1.15, gt=0, le=10)
+    haz_peak_veto: float = Field(0.15, ge=0, le=1)
+    haz_sum_veto: float = Field(0.20, ge=0, le=1)
     knn_enabled: bool = False
     knn_alpha: float = Field(0.65, ge=0, le=1)
     student_enabled: bool = False

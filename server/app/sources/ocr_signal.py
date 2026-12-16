@@ -46,7 +46,9 @@ ALLOWLIST_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"(?<![a-z])(?:bleach|clorox|corrosive|flammable|poison|toxic|insecticide|"
         r"pesticide|herbicide|solvent|acetone|turpentine|ammonia|caustic|hydrochloric|"
         r"sulfuric|drain\s*cleaner|aerosol|disinfectant|chlorine|thinner|motor\s*oil|"
-        r"antifreeze|dettol|harpic|baygon|pif\s*paf)(?![a-z])|"
+        r"antifreeze|dettol|harpic|baygon|pif\s*paf|javel|lej[ií]a|bleichmittel|"
+        r"hypochlorite|chlorbleiche|desinfizier\w*|danklorix|klorix|domestos|lysol|"
+        r"pine[\-\s]?sol|white\s*king)(?![a-z])|"
         r"(?:كلوركس|مبيض|قاتل\s*حشرات|مبيد|مادة\s*كيميائية|قابل\s*للاشتعال|سام|ديتول)",
         re.I,
     )),
