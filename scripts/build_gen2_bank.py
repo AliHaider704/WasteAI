@@ -210,38 +210,21 @@ def _extract_bundle(
 
 def _eval_cascade(
     cat_ids: list[str], data: dict[str, np.ndarray], prefix: str, items: list[dict],
-    head, bank, gate, knn_alpha: float, enable_pre_knn: bool, t4_fallback: bool, stu_alpha: float = 0.55,
+    head, bank, knn_alpha: float, enable_pre_knn: bool, t4_fallback: bool, stu_alpha: float = 0.55,
 ) -> dict:
     import eval_harness as eh
     from app import aggregator
-    from app.gen2_router import should_early_exit
     from app.sources.vision_student import VisionStudent
 
     stu_p, stu_e = data[f"{prefix}_stu_p"], data[f"{prefix}_stu_e"]
     e1, z1, e2, z2 = data[f"{prefix}_e1"], data[f"{prefix}_z1"], data[f"{prefix}_e2"], data[f"{prefix}_z2"]
     rows: list[dict] = []
-    pre_hits = pre_blocks = t4_hits = t4_fp = t4_xgrp_fp = exits = exit_haz_leaks = 0
+    pre_hits = t4_hits = t4_fp = t4_xgrp_fp = 0
     for i, it in enumerate(items):
         sp = {c: float(stu_p[i, j]) for j, c in enumerate(cat_ids)}
-        v = gate.evaluate(sp)
         use_stu_knn = enable_pre_knn and bank is not None and bank.ready_student
         pre_m = bank.query_student(stu_e[i]) if use_stu_knn else None
         pre_hits += int(pre_m is not None)
-        allow_exit = should_early_exit(v, sp, pre_m) if enable_pre_knn else v.can_early_exit
-        if v.can_early_exit and not allow_exit:
-            pre_blocks += 1
-        if allow_exit:
-            exits += 1
-            exp_ids, _ = eh._expected_sets(it["label"], it)
-            if exp_ids & aggregator.HAZARD_IDS:
-                exit_haz_leaks += 1
-            rows.append({
-                "label": it["label"], "expected_ids": it.get("expected_ids"), "status": "ok",
-                "category_id": v.top_id, "group": aggregator.GROUP_OF.get(v.top_id, ""),
-                "confidence": round(v.top_prob, 2), "hazard": False,
-                "elapsed_ms": 250, "azure_called": False,
-            })
-            continue
         s1 = {cat_ids[j]: float(z1[i, j]) for j in np.argsort(z1[i])[::-1][:5] if z1[i, j] > 0}
         s2 = {cat_ids[j]: float(z2[i, j]) for j in np.argsort(z2[i])[::-1][:5] if z2[i, j] > 0}
         zs1, zs2 = dict(s1), dict(s2)
@@ -273,10 +256,8 @@ def _eval_cascade(
     if med.get("total"):
         s["medical_recall"] = round(med["strict_ok"] / med["total"], 4)
     s.update({
-        "pre_hits": pre_hits, "pre_blocks": pre_blocks, "t4_knn_hits": t4_hits,
+        "pre_hits": pre_hits, "t4_knn_hits": t4_hits,
         "t4_knn_fp": t4_fp, "t4_knn_xgrp_fp": t4_xgrp_fp,
-        "early_exit_rate": round(exits / max(1, len(items)), 4),
-        "early_exit_hazard_leaks": exit_haz_leaks,
     })
     return s
 
@@ -330,7 +311,6 @@ def build_and_ablate(args: argparse.Namespace) -> int:
                        "OK_FULL_MIN": "0.52", "OK_PARTIAL_MIN": "0.55"})
     _ensure_imports()
     from app import config
-    from app.conformal import ConformalGate
     from app.sources.knn_bank import KnnBank
     from app.sources.vision_head import VisionHead
     config.get_settings.cache_clear()
@@ -359,8 +339,6 @@ def build_and_ablate(args: argparse.Namespace) -> int:
 
     head = VisionHead(DATA_DIR / "sup_head.npz")
     head.load()
-    gate = ConformalGate(DATA_DIR / "conformal_calib.json")
-    gate.load()
 
     # Keep Gen-1 local_bank.npz in memory for side-by-side baseline comparison
     old_bank = KnnBank(DATA_DIR / "local_bank.npz")
@@ -368,7 +346,7 @@ def build_and_ablate(args: argparse.Namespace) -> int:
 
     # Calibrate ONLY on disjoint gen2_val_stacker.json
     sa = float(args.student_alpha)
-    vs_base = _eval_cascade(cat_ids, bundle, "vs", stacker_items, head, None, gate, 0.0, False, False, sa)
+    vs_base = _eval_cascade(cat_ids, bundle, "vs", stacker_items, head, None, 0.0, False, False, sa)
     best_t4 = None
     for tau in (0.74, 0.76, 0.78, 0.80):
         for margin in (0.05, 0.08):
@@ -376,7 +354,7 @@ def build_and_ablate(args: argparse.Namespace) -> int:
                 for cal_c in (0.0, 0.4):
                     b_cand = _make_bank(q_vecs, q_scale, cat_idx, cats, tau, margin, cal_c)
                     vm = _eval_cascade(
-                        cat_ids, bundle, "vs", stacker_items, head, b_cand, gate, alpha, False, False, sa,
+                        cat_ids, bundle, "vs", stacker_items, head, b_cand, alpha, False, False, sa,
                     )
                     if (
                         vm["hazard_as_safe_ok_rate"] > vs_base["hazard_as_safe_ok_rate"]
@@ -401,15 +379,14 @@ def build_and_ablate(args: argparse.Namespace) -> int:
                 q_stu, q_stu_scale, stu_mean, stau, smargin,
             )
             vm = _eval_cascade(
-                cat_ids, bundle, "vs", stacker_items, head, b_cand, gate, alpha, True, False, sa,
+                cat_ids, bundle, "vs", stacker_items, head, b_cand, alpha, True, True, sa,
             )
             if vm["hazard_as_safe_ok_rate"] > vs_t4_safe_ok or vm["hazard_recall"] < vs_base["hazard_recall"]:
                 continue
             sc = (
                 -vm["hazard_as_safe_ok_rate"],
                 round(vm["strict_top1"], 4),
-                vm["pre_blocks"] > 0,
-                -vm["pre_blocks"],
+                -vm["t4_knn_fp"],
             )
             if best_stu is None or sc > best_stu[0]:
                 best_stu = (sc, (stau, smargin))
@@ -433,15 +410,15 @@ def build_and_ablate(args: argparse.Namespace) -> int:
         pfx = m.replace(".json", "")
         its = eval_docs[m]
         raw_s = _raw_student_metrics(cat_ids, bundle, pfx, its)
-        g1 = _eval_cascade(cat_ids, bundle, pfx, its, head, old_bank, gate, 0.80, False, False, sa)
-        g2 = _eval_cascade(cat_ids, bundle, pfx, its, head, bank, gate, alpha, True, False, sa)
-        g2_fb = _eval_cascade(cat_ids, bundle, pfx, its, head, bank, gate, alpha, True, True, sa)
+        g1 = _eval_cascade(cat_ids, bundle, pfx, its, head, old_bank, 0.80, False, False, sa)
+        g2 = _eval_cascade(cat_ids, bundle, pfx, its, head, bank, alpha, True, False, sa)
+        g2_fb = _eval_cascade(cat_ids, bundle, pfx, its, head, bank, alpha, True, True, sa)
         report["datasets"][m] = {
             "raw_student": raw_s, "gen1_v5c": g1, "gen2_v6b_preexit": g2, "gen2_v6b_preexit_t4fb": g2_fb,
         }
         print(f"{m:28s} | stu={raw_s['strict_top1']:.4f} | v6b top1={g2['strict_top1']:.4f} "
               f"haz={g2['hazard_recall']:.4f} safe_ok={g2['hazard_as_safe_ok_rate']:.4f} "
-              f"leak={g2['early_exit_hazard_leaks']} xfp={g2['t4_knn_xgrp_fp']}", flush=True)
+              f"xfp={g2['t4_knn_xgrp_fp']}", flush=True)
 
     for mkey, s_min, c_min, safe0, med_min in (
         ("eval_manifest_200.json", 0.910, 0.880, True, 0.0),
@@ -451,7 +428,7 @@ def build_and_ablate(args: argparse.Namespace) -> int:
         ds_m = report["datasets"][mkey]
         rs, c2 = ds_m["raw_student"], ds_m["gen2_v6b_preexit"]
         assert rs["strict_top1"] >= s_min and c2["strict_top1"] >= c_min
-        assert c2["early_exit_hazard_leaks"] == 0 and (not safe0 or c2["hazard_as_safe_ok_rate"] == 0.0)
+        assert not safe0 or c2["hazard_as_safe_ok_rate"] == 0.0
         assert not med_min or (rs["medical_recall"] >= med_min and c2["medical_recall"] >= med_min)
     assert report["datasets"]["eval_manifest_200.json"]["gen2_v6b_preexit"]["t4_knn_xgrp_fp"] == 0
     assert report["datasets"]["eval_manifest_200.json"]["gen2_v6b_preexit"]["hazard_recall"] >= 1.0

@@ -102,7 +102,7 @@ html[lang="ar"] body { line-height: var(--lh-body-ar); }
 html[lang="ar"] { --font-sans: "Plex Sans Arabic", "Plex Sans", "Plex Sans Fallback", system-ui, "Segoe UI", Tahoma, sans-serif; }
 html[dir="ltr"], html[dir="ltr"] body { direction: ltr; }
 html[dir="rtl"], html[dir="rtl"] body { direction: rtl; }
-html[dir="ltr"] :is(summary, button, h1, h2, h3, h4, p, li, dt, dd, label) { direction: ltr; unicode-bidi: isolate; }
+html[dir="ltr"] :is(summary, button, h1, h2, h3, h4, p, li, dt, dd, label):not([dir="rtl"]) { direction: ltr; unicode-bidi: isolate; }
 
 /* Typography */
 h1, h2, h3, h4 {

@@ -105,7 +105,6 @@ def _prep() -> PreparedImage:
 def test_tier4_escalation_vetoes_sup_head_and_preserves_battery_hazard(monkeypatch):
     monkeypatch.setenv("HIERARCHICAL_V1", "true")
     monkeypatch.setenv("STUDENT_TIER4_ALPHA", "0.55")
-    monkeypatch.setenv("HAZ_PEAK_VETO", "0.42")
     get_settings.cache_clear()
     cats = _cats()
 
